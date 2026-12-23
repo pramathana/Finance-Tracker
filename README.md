@@ -2,7 +2,9 @@
 
 Pencatat income dan outcome, lengkap dengan posisi dana di tiap rekening.
 
-## Membuka
+**Buka langsung: https://pramathana.github.io/Finance-Tracker/**
+
+## Membuka di laptop
 
 Klik dua kali `Buka Finance Tracker.bat`. Aplikasi terbuka di http://localhost:5860.
 
@@ -10,9 +12,9 @@ Data tersimpan di browser yang dipakai membukanya. Pakai browser yang sama setia
 
 ## Di HP
 
-Aplikasi diterbitkan lewat GitHub Pages (`.github/workflows/pages.yml`) setiap ada perubahan di cabang `main`. Yang terunggah hanya kode; catatan keuangan tidak pernah masuk repo ini.
+Setiap ada perubahan di cabang `main`, aplikasi dites, dibangun, lalu diterbitkan ke cabang `gh-pages` (`.github/workflows/pages.yml`). Yang terunggah hanya kode; catatan keuangan tidak pernah masuk repo ini.
 
-1. Buka alamat GitHub Pages-nya di HP.
+1. Buka https://pramathana.github.io/Finance-Tracker/ di HP.
 2. Android: Setting > Pasang. iPhone: buka di Safari, Bagikan > Tambah ke Layar Utama.
 3. Isi Sinkron GitHub dengan repo data dan token yang sama seperti di laptop.
 
