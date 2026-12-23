@@ -1,0 +1,107 @@
+<!doctype html>
+<!-- Sumber gambar latar. Buka dengan ?mode=day atau ?mode=night, screenshot 1920x1200, lalu konversi ke webp. -->
+<meta charset="utf-8">
+<style>html,body{margin:0;background:#000;overflow:hidden}canvas{display:block}</style>
+<canvas id="c" width="1920" height="1200"></canvas>
+<script>
+const night = new URLSearchParams(location.search).get('mode') !== 'day'
+const W = 1920, H = 1200
+const out = document.getElementById('c').getContext('2d')
+let seed = 7
+const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646
+const layer = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c.getContext('2d') }
+const lin = (g, x0, y0, x1, y1, stops) => { const l = g.createLinearGradient(x0, y0, x1, y1); stops.forEach(([o, c]) => l.addColorStop(o, c)); return l }
+const glow = (g, x, y, r, c, a = 1) => {
+  const l = g.createRadialGradient(x, y, 0, x, y, r)
+  l.addColorStop(0, c); l.addColorStop(1, c.replace(/[\d.]+\)$/, '0)'))
+  g.globalAlpha = a; g.fillStyle = l; g.fillRect(x - r, y - r, r * 2, r * 2); g.globalAlpha = 1
+}
+const put = (g, blur) => { out.filter = `blur(${blur}px)`; out.drawImage(g.canvas, 0, 0); out.filter = 'none' }
+
+// Jendela: kota di balik kaca
+const win = { x: 560, y: -40, w: 1500, h: 900 }
+const sky = layer()
+sky.fillStyle = night
+  ? lin(sky, 0, 0, 0, 820, [[0, '#1d2740'], [.38, '#3a4a6b'], [.66, '#7d6f80'], [.84, '#c98a63'], [1, '#e0a066']])
+  : lin(sky, 0, 0, 0, 820, [[0, '#b9c8ea'], [.4, '#d3d6f0'], [.7, '#eedfe4'], [.88, '#f9e3cb'], [1, '#fbe7c6']])
+sky.fillRect(0, 0, W, H)
+glow(sky, 1500, 700, 620, night ? 'rgba(255,176,104,.75)' : 'rgba(255,240,205,.95)')
+
+const row = (baseY, minH, maxH, color, step, lit) => {
+  for (let x = 540; x < 1980;) {
+    const w = step * (.6 + rnd() * .9), h = minH + rnd() * (maxH - minH)
+    sky.fillStyle = color; sky.fillRect(x, baseY - h, w, 1000)
+    if (night) for (let yy = baseY - h + 14; yy < baseY; yy += 22) for (let xx = x + 8; xx < x + w - 10; xx += 18)
+      if (rnd() < lit) { sky.fillStyle = rnd() < .75 ? 'rgba(255,206,132,.95)' : 'rgba(190,216,255,.9)'; sky.fillRect(xx, yy, 8, 11) }
+    x += w + 4 + rnd() * step * .3
+  }
+}
+row(780, 90, 300, night ? '#4d4a63' : '#cfd2e8', 95, .12)
+// Monas
+const mx = 1270, tip = 300
+sky.fillStyle = night ? '#38344a' : '#b4b8d8'
+sky.beginPath(); sky.moveTo(mx - 20, 800); sky.lineTo(mx - 8, tip + 70); sky.lineTo(mx + 8, tip + 70); sky.lineTo(mx + 20, 800); sky.fill()
+sky.fillRect(mx - 30, tip + 58, 60, 16)
+glow(sky, mx, tip + 36, 74, night ? 'rgba(255,196,92,1)' : 'rgba(255,214,140,.95)')
+sky.fillStyle = night ? '#ffd07a' : '#f3c98a'
+sky.beginPath(); sky.ellipse(mx, tip + 36, 13, 26, 0, 0, 7); sky.fill()
+row(850, 60, 230, night ? '#2a2636' : '#b3b8d6', 130, .22)
+put(sky, 9)
+
+// Bokeh lampu kota
+const bok = layer()
+for (let i = 0; i < (night ? 46 : 16); i++) {
+  const x = 580 + rnd() * 1340, y = 560 + rnd() * 260, r = 9 + rnd() * 22
+  bok.globalAlpha = night ? .16 + rnd() * .4 : .16 + rnd() * .2
+  bok.fillStyle = night ? ['#ffc27a', '#ff9d5c', '#ffe0ae', '#a9c6ff'][i % 4] : '#ffffff'
+  bok.beginPath(); bok.arc(x, y, r, 0, 7); bok.fill()
+}
+put(bok, 2.5)
+
+// Ruangan: dinding, kusen, meja
+const room = layer()
+room.fillStyle = night
+  ? lin(room, 0, 0, 560, 0, [[0, '#33241b'], [.6, '#4a3222'], [1, '#2a1e19']])
+  : lin(room, 0, 0, 560, 0, [[0, '#d9d5e6'], [.6, '#e9e3ec'], [1, '#d6d2e4']])
+room.fillRect(0, 0, win.x, H)
+room.fillStyle = night ? '#1b1518' : '#f1eef6'
+for (const x of [win.x - 14, 1000, 1500]) room.fillRect(x, -20, 34, 900)
+room.fillRect(win.x, 190, 1500, 22)
+room.fillStyle = night
+  ? lin(room, 0, 840, 0, H, [[0, '#4b3020'], [.25, '#2d1e17'], [1, '#150f0e']])
+  : lin(room, 0, 840, 0, H, [[0, '#f0e6e2'], [.3, '#ded8e8'], [1, '#c9c8e0']])
+room.fillRect(0, 850, W, 400)
+// Tirai
+for (let i = 0; i < 7; i++) {
+  room.fillStyle = night ? ['#5a3c28', '#40291d'][i % 2] : ['#f6f1f4', '#dfd9e8'][i % 2]
+  room.globalAlpha = .92; room.fillRect(440 + i * 24, -20, 25, 880)
+}
+room.globalAlpha = 1
+put(room, 15)
+
+// Cahaya
+const light = layer()
+if (night) {
+  glow(light, 210, 470, 620, 'rgba(255,158,74,.62)')
+  glow(light, 210, 440, 210, 'rgba(255,214,150,.95)')
+  glow(light, 250, 900, 520, 'rgba(255,140,60,.34)')
+  glow(light, 1500, 900, 560, 'rgba(255,150,80,.22)')
+} else {
+  light.fillStyle = 'rgba(255,238,196,.6)'
+  light.beginPath(); light.moveTo(30, 260); light.lineTo(330, 160); light.lineTo(330, 620); light.lineTo(30, 760); light.fill()
+  glow(light, 180, 480, 560, 'rgba(255,236,200,.6)')
+  glow(light, 1500, 960, 640, 'rgba(206,226,232,.75)')
+}
+put(light, 26)
+if (night) { // kap lampu
+  const lamp = layer()
+  lamp.fillStyle = lin(lamp, 0, 380, 0, 520, [[0, '#ffdca4'], [1, '#ffb15e']])
+  lamp.beginPath(); lamp.moveTo(150, 380); lamp.lineTo(270, 380); lamp.lineTo(318, 520); lamp.lineTo(102, 520); lamp.fill()
+  lamp.fillStyle = '#2a1a12'; lamp.fillRect(204, 520, 12, 330)
+  put(lamp, 13)
+}
+// Grain halus supaya gradien tidak bergaris
+const im = out.getImageData(0, 0, W, H), d = im.data
+for (let i = 0; i < d.length; i += 4) { const n = (rnd() - .5) * 7; d[i] += n; d[i + 1] += n; d[i + 2] += n }
+out.putImageData(im, 0, 0)
+</script>
