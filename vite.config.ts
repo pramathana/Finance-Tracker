@@ -5,7 +5,7 @@ import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
 
 /**
- * Hanya kode milik aplikasi yang boleh jalan, dan data hanya boleh dikirim ke GitHub.
+ * Hanya kode milik aplikasi yang boleh jalan, dan data hanya boleh dikirim ke GitHub atau Google Drive.
  * Penting karena token sinkron tersimpan di browser. Skrip tema di index.html diizinkan lewat hash-nya.
  */
 function csp(): Plugin {
@@ -18,7 +18,7 @@ function csp(): Plugin {
         const hashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => `'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`)
         const policy = [
           "default-src 'self'", `script-src 'self' ${hashes.join(' ')}`, "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:",
-          "connect-src 'self' https://api.github.com", "object-src 'none'", "base-uri 'none'", "form-action 'none'",
+          "connect-src 'self' https://api.github.com https://www.googleapis.com", "object-src 'none'", "base-uri 'none'", "form-action 'none'",
         ].join('; ')
         return html.replace('<meta charset="utf-8" />', `<meta charset="utf-8" />\n    <meta http-equiv="Content-Security-Policy" content="${policy}" />\n    <meta name="referrer" content="no-referrer" />`)
       },

@@ -6,6 +6,7 @@ import { AccountsPanel } from './Accounts'
 import { CategoryBars, FlowChart } from './Charts'
 import { useDialog } from './dialogs'
 import { fit, Money, MonthNav, useMoney } from './kit'
+import { SyncBanner } from './SyncSection'
 import { TxList } from './TxList'
 
 const RECENT = 8
@@ -36,6 +37,7 @@ export function Dashboard({ month, setMonth }: { month: string; setMonth: (m: st
         <button type="button" className="btn solid lg desk" onClick={() => open({ kind: 'tx', type: 'expense' })}><Plus size={18} aria-hidden />Catat transaksi</button>
       </header>
 
+      <SyncBanner />
       <AccountsPanel />
 
       <MonthNav month={month} onChange={(m) => m && setMonth(m)} />

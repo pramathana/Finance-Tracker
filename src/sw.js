@@ -17,7 +17,8 @@ self.addEventListener('activate', (e) => {
 
 /** Halaman: ambil yang terbaru, tapi jangan menunggu lama kalau sinyal jelek. */
 async function page(request) {
-  const cached = await caches.match('./index.html', { cacheName: CACHE })
+  // Halaman lain (privasi.html) punya salinannya sendiri; selebihnya selalu index.html.
+  const cached = (await caches.match(request, { cacheName: CACHE, ignoreSearch: true })) ?? (await caches.match('./index.html', { cacheName: CACHE }))
   const fresh = fetch(request).then((r) => (r.ok || !cached ? r : cached))
   if (!cached) return fresh
   const slow = new Promise((resolve) => setTimeout(resolve, 2500, cached))
@@ -26,7 +27,7 @@ async function page(request) {
 
 self.addEventListener('fetch', (e) => {
   const { request } = e
-  // Permintaan ke GitHub (sinkron) tidak pernah disentuh atau disimpan.
+  // Permintaan ke GitHub dan Google (sinkron) tidak pernah disentuh atau disimpan.
   if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return
   if (request.mode === 'navigate') e.respondWith(page(request))
   else e.respondWith(caches.match(request, { cacheName: CACHE, ignoreSearch: true }).then((r) => r ?? fetch(request)))

@@ -1,16 +1,16 @@
-import { Camera, Check, Download, ExternalLink, Monitor, Moon, Plus, RefreshCw, Share, Smartphone, Sun, Trash2, TriangleAlert, Upload } from 'lucide-react'
+import { Camera, Download, Monitor, Moon, Plus, Share, Smartphone, Sun, Trash2, Upload } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { applyImport, parseBackup, toCSV } from '../lib/backup'
 import { todayISO } from '../lib/dates'
-import { checkRepo, dataPath, DEFAULT_FOLDER, normalizeFolder, normalizeRepo } from '../lib/github'
 import { alive, ordered } from '../lib/ledger'
 import type { Category, Data, Kind } from '../lib/types'
 import { install, useInstall } from '../install'
-import { dataStore, githubStore, remove, resetEverything, save, saveProfile, setSettings, useData, useGitHub, useSettings } from '../store'
-import { clearSyncError, syncNow, useSyncStatus } from '../sync'
+import { dataStore, remove, resetEverything, save, saveProfile, setSettings, useData, useConnection, useSettings } from '../store'
+import { clearSyncError } from '../sync'
 import { CategoryIcon } from './icons'
 import { download, downloadBackup } from './download'
 import { attempt, ConfirmDialog, Dialog, Field, Segmented, Switch, toast } from './kit'
+import { SyncSection } from './SyncSection'
 import { CategoryDialog } from './TxForm'
 
 /** Potong tengah lalu kecilkan jadi 192px, supaya data tetap ringan untuk disinkronkan. */
@@ -159,80 +159,8 @@ function DataSection() {
   )
 }
 
-function GitHubSection() {
-  const cfg = useGitHub(), status = useSyncStatus()
-  const [repo, setRepo] = useState(''), [token, setToken] = useState('')
-  const [folder, setFolder] = useState(DEFAULT_FOLDER)
-  const [error, setError] = useState(''), [busy, setBusy] = useState(false)
-  const [leaving, setLeaving] = useState(false)
-
-  const connect = async () => {
-    const name = normalizeRepo(repo)
-    if (!name) return setError('Tulis repo dengan format namamu/nama-repo.')
-    const dir = normalizeFolder(folder)
-    if (dir === null) return setError('Nama folder hanya boleh berisi huruf, angka, spasi, titik, - dan _.')
-    if (!token.trim()) return setError('Tempel token GitHub-nya.')
-    setError(''); setBusy(true)
-    try {
-      await checkRepo({ repo: name, token: token.trim() })
-      if (!attempt(() => githubStore.set({ repo: name, folder: dir, token: token.trim(), auto: true }))) return
-      setToken('')
-      await syncNow()
-    } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
-  }
-
-  return (
-    <section className="panel glass stack">
-      <header className="panel-head"><h2>Sinkron GitHub</h2></header>
-      {cfg ? (
-        <>
-          <div className="sync-status">
-            <span className={`tx-icon ${status.state === 'error' ? 'bad' : ''}`}>
-              {status.state === 'syncing' ? <RefreshCw size={18} className="spin" aria-hidden /> : status.state === 'error' ? <TriangleAlert size={18} aria-hidden /> : <Check size={18} aria-hidden />}
-            </span>
-            <span>
-              <b>{cfg.repo}</b>
-              <small>{dataPath(cfg)}</small>
-              <small role="status">{status.state === 'syncing' ? 'Menyinkronkan…' : cfg.lastSync
-                ? `Terakhir sinkron ${new Date(cfg.lastSync).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : 'Belum pernah sinkron'}</small>
-            </span>
-          </div>
-          {status.state === 'error' && <p className="error" role="alert"><TriangleAlert size={14} aria-hidden />{status.error}</p>}
-          <Switch label="Sinkron otomatis" hint="Setiap ada perubahan dan saat aplikasi dibuka." checked={cfg.auto} onChange={(auto) => { githubStore.set({ ...cfg, auto }); if (auto) void syncNow() }} />
-          <div className="actions">
-            <button type="button" className="btn ghost warn" onClick={() => setLeaving(true)}>Putuskan</button>
-            <button type="button" className="btn solid grow" disabled={status.state === 'syncing'} onClick={() => void syncNow()}><RefreshCw size={16} aria-hidden />Sinkronkan sekarang</button>
-          </div>
-          {leaving && (
-            <ConfirmDialog title="Putuskan GitHub?" confirm="Putuskan" onClose={() => setLeaving(false)} onConfirm={() => { githubStore.set(null); clearSyncError() }}>
-              <p>Token dihapus dari browser ini. Data di sini dan file {dataPath(cfg)} di repo tetap ada.</p>
-            </ConfirmDialog>
-          )}
-        </>
-      ) : (
-        <form className="stack" noValidate onSubmit={(e) => { e.preventDefault(); void connect() }}>
-          <p className="hint">Simpan data di repo private milikmu, supaya aman dan sama di semua perangkat. Di perangkat lain, isi repo dan folder yang sama.</p>
-          <ol className="steps">
-            <li><a href="https://github.com/new" target="_blank" rel="noreferrer">Buat repo baru<ExternalLink size={13} aria-hidden /></a> dan pilih <b>Private</b>, atau pakai repo private yang sudah ada.</li>
-            <li><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">Buat token<ExternalLink size={13} aria-hidden /></a> khusus repo itu, dengan izin <b>Contents: Read and write</b>.</li>
-            <li>Isi di bawah, lalu klik Hubungkan.</li>
-          </ol>
-          <Field label="Repo">{(id) => <input id={id} className="input" value={repo} onChange={(e) => setRepo(e.target.value)} placeholder="namamu/data-keuangan" autoCapitalize="none" autoComplete="off" spellCheck={false} />}</Field>
-          <Field label="Folder di repo" hint="Dibuat otomatis kalau belum ada. Kosongkan untuk menyimpan di halaman depan repo.">
-            {(id) => <input id={id} className="input" value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="tanpa folder" autoCapitalize="none" autoComplete="off" spellCheck={false} />}
-          </Field>
-          <Field label="Token" error={error} hint="Tersimpan hanya di browser ini, dan tidak ikut ke file cadangan.">
-            {(id) => <input id={id} className="input" type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder="github_pat_…" autoComplete="off" />}
-          </Field>
-          <button className="btn solid" disabled={busy}>{busy ? 'Menghubungkan…' : 'Hubungkan'}</button>
-        </form>
-      )}
-    </section>
-  )
-}
-
 function DangerSection() {
-  const data = useData(), cfg = useGitHub()
+  const data = useData(), cfg = useConnection()
   const [ask, setAsk] = useState<'txs' | 'all' | null>(null)
   const txs = alive(data.txs)
   const backupButton = <button type="button" className="btn soft" onClick={downloadBackup}><Download size={16} aria-hidden />Unduh cadangan dulu</button>
@@ -244,20 +172,20 @@ function DangerSection() {
         <button type="button" className="btn danger" disabled={!txs.length} onClick={() => setAsk('txs')}>Hapus transaksi</button>
       </div>
       <div className="setting-row">
-        <span><b>Reset aplikasi</b><small>Mengosongkan browser ini seperti baru dipasang, termasuk koneksi GitHub.</small></span>
+        <span><b>Reset aplikasi</b><small>Mengosongkan browser ini seperti baru dipasang, termasuk koneksi sinkronnya.</small></span>
         <button type="button" className="btn danger" onClick={() => setAsk('all')}>Reset aplikasi</button>
       </div>
       {ask === 'txs' && (
         <ConfirmDialog title={`Hapus ${txs.length} transaksi?`} confirm="Hapus transaksi" typed="HAPUS" onClose={() => setAsk(null)}
           onConfirm={() => { if (attempt(() => remove('txs', txs.map((t) => t.id)))) toast('Semua transaksi dihapus') }}>
-          <p>Semua income, outcome, dan pindah dana akan hilang{cfg && ', juga di repo dan perangkat lain setelah sinkron'}.</p>
+          <p>Semua income, outcome, dan pindah dana akan hilang{cfg && `, juga di ${cfg.kind === 'google' ? 'Google Drive' : 'repo'} dan perangkat lain setelah sinkron`}.</p>
           {backupButton}
         </ConfirmDialog>
       )}
       {ask === 'all' && (
         <ConfirmDialog title="Reset aplikasi?" confirm="Reset aplikasi" typed="RESET" onClose={() => setAsk(null)}
           onConfirm={() => { if (attempt(resetEverything)) { clearSyncError(); toast('Aplikasi sudah kembali seperti baru') } }}>
-          <p>Transaksi, rekening, kategori, dan profil di browser ini dihapus. {cfg ? `Salinan di ${cfg.repo} tidak ikut terhapus dan bisa dihubungkan lagi.` : 'Tidak ada salinan lain, kecuali cadangan yang pernah kamu unduh.'}</p>
+          <p>Transaksi, rekening, kategori, dan profil di browser ini dihapus. {cfg ? `Salinan di ${cfg.kind === 'google' ? 'Google Drive' : cfg.repo} tidak ikut terhapus dan bisa dihubungkan lagi.` : 'Tidak ada salinan lain, kecuali cadangan yang pernah kamu unduh.'}</p>
           {backupButton}
         </ConfirmDialog>
       )}
@@ -270,7 +198,7 @@ export function SettingsPage() {
     <>
       <header className="hero"><div><h1 className="title">Setting</h1></div></header>
       <div className="settings-grid">
-        <div className="stack wide-gap"><ProfileSection /><GitHubSection /></div>
+        <div className="stack wide-gap"><ProfileSection /><SyncSection /></div>
         <div className="stack wide-gap"><DataSection /><DangerSection /></div>
       </div>
     </>

@@ -4,19 +4,21 @@ import type { GitHubConfig } from './lib/github'
 import type { Account, Category, Data, Tx } from './lib/types'
 
 export type Theme = 'light' | 'dark' | 'system'
-export interface Settings { theme: Theme; hideAmounts: boolean; sidebarOpen: boolean; lastAccountId?: string }
-export interface GitHubSettings extends GitHubConfig { auto: boolean; lastSync?: number }
+export interface Settings { theme: Theme; hideAmounts: boolean; sidebarOpen: boolean; lastAccountId?: string; syncHintHidden?: boolean }
+/** token kosong atau lewat expiresAt = perlu masuk lagi. noSilent = pembaruan diam-diam pernah ditolak Google. */
+export interface GoogleConfig { email: string; token: string; expiresAt: number; fileId?: string; noSilent?: boolean }
+export type Connection = (({ kind: 'github' } & GitHubConfig) | ({ kind: 'google' } & GoogleConfig)) & { auto: boolean; lastSync?: number }
 
-const KEYS = { data: 'ft:data', settings: 'ft:settings', github: 'ft:github' } as const
+const KEYS = { data: 'ft:data', settings: 'ft:settings', github: 'ft:github', owner: 'ft:owner' } as const
 
 /** Nilai yang tersimpan di localStorage dan ikut berubah saat tab lain mengubahnya. */
-function persisted<T>(key: string, fallback: () => T, valid: (v: T) => boolean = () => true) {
+function persisted<T>(key: string, fallback: () => T, valid: (v: T) => boolean = () => true, upgrade: (v: T) => T = (v) => v) {
   const read = (): T => {
     const text = localStorage.getItem(key)
     if (!text) return fallback()
     try {
       const v = JSON.parse(text) as T
-      if (valid(v)) return v
+      if (valid(v)) return upgrade(v)
     } catch { /* ditangani di bawah */ }
     // Jangan sampai hilang: simpan salinannya untuk diperiksa. Kalau penuh, tetap lanjut membuka aplikasi.
     try { localStorage.setItem(`${key}:rusak`, text) } catch { /* penuh */ }
@@ -45,11 +47,14 @@ const defaultSettings = (): Settings => ({ theme: 'system', hideAmounts: false, 
 export const dataStore = persisted<Data>(KEYS.data, makeDefaults,
   (d) => !!d?.profile && [d.accounts, d.categories, d.txs].every(Array.isArray))
 export const settingsStore = persisted<Settings>(KEYS.settings, defaultSettings, (s) => !!s && typeof s === 'object')
-export const githubStore = persisted<GitHubSettings | null>(KEYS.github, () => null)
+/** Tersimpan di kunci lama 'ft:github'. Koneksi dari versi sebelum ada Google Drive belum punya `kind`. */
+export const connectionStore = persisted<Connection | null>(KEYS.github, () => null, () => true, (c) => c && !c.kind ? { ...(c as object), kind: 'github' } as Connection : c)
+/** Akun Google terakhir yang datanya ada di perangkat ini, supaya catatan dua orang tidak tercampur. */
+export const ownerStore = persisted<string | null>(KEYS.owner, () => null)
 
 export const useData = () => useSyncExternalStore(dataStore.subscribe, dataStore.get)
 export const useSettings = () => useSyncExternalStore(settingsStore.subscribe, settingsStore.get)
-export const useGitHub = () => useSyncExternalStore(githubStore.subscribe, githubStore.get)
+export const useConnection = () => useSyncExternalStore(connectionStore.subscribe, connectionStore.get)
 export const setSettings = (p: Partial<Settings>) => settingsStore.set({ ...settingsStore.get(), ...p })
 
 type Lists = { accounts: Account; categories: Category; txs: Tx }
@@ -83,7 +88,8 @@ export function saveProfile(p: { name: string; avatar?: string }): void {
 }
 
 export function resetEverything(): void {
-  githubStore.set(null)
+  connectionStore.set(null)
+  ownerStore.set(null)
   settingsStore.set(defaultSettings())
   dataStore.set(makeDefaults())
 }

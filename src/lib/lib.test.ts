@@ -5,7 +5,8 @@ import { accountBalances, byCategory, monthlySeries, summarize, totalBalance } f
 import { mergeData, sameData } from './merge'
 import { applyImport, parseBackup, toCSV } from './backup'
 import { makeDefaults } from './defaults'
-import { checkRepo, dataPath, normalizeFolder, normalizeRepo, syncOnce } from './github'
+import { checkRepo, dataPath, githubRemote, normalizeFolder, normalizeRepo, type GitHubConfig } from './github'
+import { syncOnce, type Fetch } from './remote'
 import type { Data, Tx } from './types'
 
 const tx = (p: Partial<Tx>): Tx => ({
@@ -124,6 +125,7 @@ describe('GitHub', () => {
   const res = (status: number, body: unknown) => new Response(JSON.stringify(body), { status })
   const b64 = (d: Data) => Buffer.from(JSON.stringify(d)).toString('base64')
   const cfg = { repo: 'saya/keuangan', token: 't' }
+  const sync = (c: GitHubConfig, get: () => Data, apply: (d: Data) => void, f: Fetch) => syncOnce(githubRemote(c, f), get, apply)
 
   it('menerima URL atau owner/nama', () => {
     expect(normalizeRepo('https://github.com/saya/keuangan.git')).toBe('saya/keuangan')
@@ -137,7 +139,7 @@ describe('GitHub', () => {
   })
   it('membaca dan menulis di dalam folder', async () => {
     const urls: string[] = []
-    await syncOnce({ ...cfg, folder: 'data uang/2026' }, () => withTx(tx({})), () => {}, async (u, init) => {
+    await sync({ ...cfg, folder: 'data uang/2026' }, () => withTx(tx({})), () => {}, async (u, init) => {
       urls.push(`${init?.method ?? 'GET'} ${u}`)
       return init?.method === 'PUT' ? res(201, {}) : res(404, {})
     })
@@ -154,7 +156,7 @@ describe('GitHub', () => {
   })
   it('file belum ada: membuat baru', async () => {
     const calls: string[] = []
-    await syncOnce(cfg, () => withTx(tx({})), () => {}, async (_u, init) => {
+    await sync(cfg, () => withTx(tx({})), () => {}, async (_u, init) => {
       calls.push(init?.method ?? 'GET')
       return init?.method === 'PUT' ? res(201, {}) : res(404, {})
     })
@@ -164,7 +166,7 @@ describe('GitHub', () => {
     let local = withTx(tx({ id: 'lokal', note: 'é☕' }))
     const remote = withTx(tx({ id: 'repo' }))
     let puts = 0, sent: Data | null = null
-    await syncOnce(cfg, () => local, (d) => { local = mergeData(local, d) }, async (_u, init) => {
+    await sync(cfg, () => local, (d) => { local = mergeData(local, d) }, async (_u, init) => {
       if (init?.method !== 'PUT') return res(200, { sha: 's' + puts, encoding: 'base64', content: b64(remote) })
       if (++puts === 1) return res(409, {})
       sent = JSON.parse(Buffer.from(JSON.parse(init.body as string).content, 'base64').toString())
@@ -178,7 +180,7 @@ describe('GitHub', () => {
   it('tidak membuat commit kalau tidak ada perubahan', async () => {
     const d = withTx(tx({}))
     let puts = 0
-    await syncOnce(cfg, () => d, () => {}, async (_u, init) => {
+    await sync(cfg, () => d, () => {}, async (_u, init) => {
       if (init?.method === 'PUT') puts++
       return res(200, { sha: 's', encoding: 'base64', content: b64(d) })
     })
@@ -186,7 +188,7 @@ describe('GitHub', () => {
   })
   it('isi repo rusak tidak ditimpa', async () => {
     let puts = 0
-    await expect(syncOnce(cfg, () => withTx(), () => {}, async (_u, init) => {
+    await expect(sync(cfg, () => withTx(), () => {}, async (_u, init) => {
       if (init?.method === 'PUT') puts++
       return res(200, { sha: 's', encoding: 'base64', content: Buffer.from('rusak').toString('base64') })
     })).rejects.toThrow()

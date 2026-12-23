@@ -5,6 +5,7 @@ Pencatat income dan outcome, lengkap dengan posisi dana di tiap rekening.
 **Buka langsung: https://pramathana.github.io/Finance-Tracker/**
 
 - [Pasang di HP](#pasang-di-hp)
+- [Simpan di Google Drive](#simpan-di-google-drive) (paling mudah)
 - [Sambungkan ke GitHub](#sambungkan-ke-github)
 - [Kalau ada masalah](#kalau-ada-masalah)
 - [Aturan hitungan](#aturan-hitungan)
@@ -20,9 +21,26 @@ Pencatat income dan outcome, lengkap dengan posisi dana di tiap rekening.
 
 Setelah pernah dibuka sekali, aplikasi tetap jalan tanpa internet.
 
+## Simpan di Google Drive
+
+Tanpa sinkron, catatan hanya tersimpan di browser yang kamu pakai. Dengan Google Drive, catatan disimpan juga di Drive milikmu sendiri dan sama di HP maupun laptop.
+
+1. Buka **Setting > Sinkron data**, lalu pilih **Google Drive**.
+2. Klik **Sambungkan Google Drive**.
+3. Pilih akun Google-mu, lalu izinkan aksesnya.
+
+Selesai. Di perangkat lain, ulangi langkah yang sama dengan **akun Google yang sama**.
+
+- **Yang bisa dibuka aplikasi:** hanya file yang dibuatnya sendiri, `finance-tracker.json` di folder **Finance Tracker**. File lain di Drive-mu tidak terlihat olehnya.
+- **Jangan mengubah file itu dengan tangan.**
+- **Kadang diminta masuk lagi.** Izin dari Google hanya berlaku sekitar satu jam. Biasanya diperbarui sendiri saat aplikasi dibuka. Kalau muncul tombol **Masuk lagi**, tekan saja; catatanmu tetap aman di perangkat dan dikirim setelahnya.
+- **Perangkat dipakai bersama?** Saat selesai, klik **Putuskan** dan nyalakan **Hapus juga catatan di perangkat ini**.
+
+Lihat juga [kebijakan privasi](https://pramathana.github.io/Finance-Tracker/privasi.html).
+
 ## Sambungkan ke GitHub
 
-Tanpa sinkron, catatan hanya tersimpan di browser yang kamu pakai. Dengan sinkron, catatan disimpan juga di repo GitHub milikmu dan sama di semua perangkat.
+Pilihan ini untuk yang sudah terbiasa dengan GitHub. Catatan disimpan di repo private milikmu, lengkap dengan riwayat perubahannya. Yang aktif hanya satu: Google Drive atau GitHub.
 
 ### 1. Siapkan repo private untuk data
 
@@ -60,7 +78,7 @@ Izin yang benar terlihat seperti ini:
 
 ### 3. Hubungkan di aplikasi
 
-Buka **Setting > Sinkron GitHub**, lalu isi:
+Buka **Setting > Sinkron data**, pilih **GitHub**, lalu isi:
 
 | Kolom | Isi |
 |---|---|
@@ -95,7 +113,7 @@ Di iPhone, pasang dulu aplikasinya ke Layar Utama, lalu hubungkan dari aplikasi 
 
 ### Pindah folder
 
-1. Di **Setting > Sinkron GitHub**, klik **Putuskan**. Data di perangkat tetap ada.
+1. Di **Setting > Sinkron data**, klik **Putuskan**. Data di perangkat tetap ada.
 2. Hubungkan lagi dengan nama folder yang baru. Data ditulis ke folder itu.
 3. Lakukan hal yang sama di semua perangkat.
 4. Setelah semuanya pindah, file lama di repo boleh dihapus.
@@ -125,7 +143,7 @@ Sebelum mencoba hal yang berisiko, unduh dulu salinannya lewat **Setting > Data 
 
 Butuh [Node.js](https://nodejs.org). Klik dua kali `Buka Finance Tracker.bat`, lalu aplikasi terbuka di http://localhost:5860.
 
-Data di alamat ini terpisah dari versi online. Untuk menyamakannya, hubungkan keduanya ke repo dan folder yang sama.
+Data di alamat ini terpisah dari versi online. Pilihan Google Drive hanya ada di versi online; di sini yang tersedia sinkron GitHub.
 
 ## Mengembangkan
 
@@ -135,9 +153,10 @@ Data di alamat ini terpisah dari versi online. Untuk menyamakannya, hubungkan ke
 | `npm test` | Tes logika data |
 | `npm run build` | Memperbarui `dist` yang dipakai peluncur |
 
-- `src/lib`: logika murni (nominal, saldo, gabung data, cadangan, GitHub) dan tesnya
+- `src/lib`: logika murni (nominal, saldo, gabung data, cadangan, GitHub, Google Drive) dan tesnya
 - `src/store.ts`, `src/sync.ts`: penyimpanan dan sinkron otomatis
 - `src/ui`: tampilan
+- `src/config.ts`: Client ID Google. Cara membuatnya ada di [docs/google-drive.md](docs/google-drive.md)
 - `tools/scene.html`: sumber gambar latar pagi dan malam
 
 Setiap push ke `main` dites, dibangun, lalu diterbitkan ke cabang `gh-pages` (`.github/workflows/pages.yml`). Repo ini hanya berisi kode, tanpa catatan keuangan.

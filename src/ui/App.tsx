@@ -1,13 +1,14 @@
 import { ArrowDownLeft, ArrowUpRight, LayoutGrid, Moon, PanelLeft, Plus, Settings as Gear, Sun } from 'lucide-react'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { monthKey } from '../lib/dates'
-import { setSettings, useData, useGitHub, useSettings } from '../store'
+import { setSettings, useData, useConnection, useSettings } from '../store'
 import { useSyncStatus } from '../sync'
 import { AccountDialog, AccountFormDialog } from './Accounts'
 import { Dashboard } from './Dashboard'
 import { DialogContext, type OpenDialog } from './dialogs'
 import { Toasts, useMedia, useToday } from './kit'
 import { Avatar, SettingsPage } from './Settings'
+import { AccountChoice } from './SyncSection'
 import { TxDialog } from './TxForm'
 import { TxPage } from './TxPage'
 
@@ -33,8 +34,8 @@ function useTheme(): 'light' | 'dark' {
 
 export function App() {
   const theme = useTheme(), settings = useSettings(), { profile } = useData()
-  const github = useGitHub(), syncState = useSyncStatus().state
-  const syncBad = !!github && syncState === 'error'
+  const connection = useConnection(), syncState = useSyncStatus().state
+  const syncBad = !!connection && (syncState === 'error' || syncState === 'signin')
   const [dialog, setDialog] = useState<OpenDialog>(null)
   // null = ikuti bulan berjalan, jadi tampilan berpindah sendiri saat bulan berganti.
   const [pickedMonth, setPickedMonth] = useState<string | null>(null)
@@ -68,7 +69,7 @@ export function App() {
             {NAV.map(({ path: p, label, Icon }) => (
               <a key={p} href={`#/${p}`} className={p === page ? 'on' : ''} aria-current={p === page ? 'page' : undefined} title={settings.sidebarOpen ? undefined : label}>
                 <Icon size={20} strokeWidth={1.8} aria-hidden /><span>{label}</span>
-                {p === 'setting' && syncBad && <em className="alert-dot" role="img" aria-label="Sinkron gagal" title="Sinkron gagal" />}
+                {p === 'setting' && syncBad && <em className="alert-dot" role="img" aria-label="Sinkron perlu perhatian" title="Sinkron perlu perhatian" />}
               </a>
             ))}
             <button type="button" className="fab" onClick={() => setDialog({ kind: 'tx', type: page === 'income' ? 'income' : 'expense' })} aria-label="Catat transaksi"><Plus size={24} /></button>
@@ -90,6 +91,7 @@ export function App() {
       {dialog?.kind === 'tx' && <TxDialog key={dialog.tx?.id ?? 'baru'} type={dialog.type} tx={dialog.tx} accountId={dialog.accountId} onClose={close} />}
       {dialog?.kind === 'account' && <AccountDialog id={dialog.id} onClose={close} />}
       {dialog?.kind === 'account-form' && <AccountFormDialog id={dialog.id} onClose={close} />}
+      <AccountChoice />
       <Toasts />
     </DialogContext>
   )

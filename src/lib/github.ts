@@ -1,21 +1,14 @@
 import { parseBackup } from './backup'
-import { mergeData, sameData } from './merge'
+import { browserFetch, OfflineError, type Fetch, type Remote } from './remote'
 import type { Data } from './types'
 
 /** folder kosong = halaman depan repo. */
 export interface GitHubConfig { repo: string; token: string; folder?: string }
-export type Fetch = (url: string, init?: RequestInit) => Promise<Response>
-
-/** Gagal karena jaringan, jadi layak dicoba lagi sendiri. */
-export class OfflineError extends Error {}
 
 const DATA_FILE = 'finance-tracker.json'
 export const DEFAULT_FOLDER = 'finance-tracker'
 export const dataPath = (cfg: Pick<GitHubConfig, 'folder'>) => (cfg.folder ? `${cfg.folder}/${DATA_FILE}` : DATA_FILE)
-/** Dua koneksi menunjuk file yang sama? */
-export const sameTarget = (a: GitHubConfig | null, b: GitHubConfig | null) => !!a && !!b && a.repo === b.repo && dataPath(a) === dataPath(b)
 const API = 'https://api.github.com'
-const browserFetch: Fetch = (url, init) => fetch(url, init)
 
 export function normalizeRepo(input: string): string | null {
   const s = input.trim().replace(/^(https?:\/\/)?(www\.)?github\.com\//i, '').replace(/\/+$/, '').replace(/\.git$/, '')
@@ -87,25 +80,19 @@ async function readRemote(cfg: GitHubConfig, f: Fetch): Promise<{ sha: string; d
   }
 }
 
-/**
- * Tarik, gabungkan, lalu kirim. `getLocal` dipanggil ulang di setiap percobaan dan `apply` harus
- * menggabungkan (bukan menimpa), jadi catatan yang dibuat selama sinkron berjalan tidak hilang.
- */
-export async function syncOnce(cfg: GitHubConfig, getLocal: () => Data, apply: (d: Data) => void, f: Fetch = browserFetch): Promise<void> {
-  for (let attempt = 0; attempt < 4; attempt++) {
-    const remote = await readRemote(cfg, f)
-    const merged = remote ? mergeData(getLocal(), remote.data) : getLocal()
-    if (!remote || !sameData(merged, remote.data)) {
-      const r = await call(cfg, f, contentsUrl(cfg), {
-        method: 'PUT',
-        body: JSON.stringify({ message: 'Sinkron data Finance Tracker', content: encode(JSON.stringify(merged)), ...(remote ? { sha: remote.sha } : {}) }),
-      })
-      // Perangkat lain baru saja menulis: ulangi dari versi terbaru.
-      if (r.status === 409 || r.status === 422) continue
-      if (!r.ok) throw explain(r.status, r)
-    }
-    apply(merged)
-    return
-  }
-  throw new Error('Repo sedang ditulis perangkat lain. Coba sinkronkan lagi sebentar lagi.')
-}
+export const githubRemote = (cfg: GitHubConfig, f: Fetch = browserFetch): Remote => ({
+  async read() {
+    const r = await readRemote(cfg, f)
+    return r && { data: r.data, tag: r.sha }
+  },
+  async write(data, sha) {
+    const r = await call(cfg, f, contentsUrl(cfg), {
+      method: 'PUT',
+      body: JSON.stringify({ message: 'Sinkron data Finance Tracker', content: encode(JSON.stringify(data)), ...(sha ? { sha } : {}) }),
+    })
+    // Perangkat lain baru saja menulis: ulangi dari versi terbaru.
+    if (r.status === 409 || r.status === 422) return false
+    if (!r.ok) throw explain(r.status, r)
+    return true
+  },
+})

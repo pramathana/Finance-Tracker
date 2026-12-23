@@ -167,6 +167,10 @@ main { max-width: 1280px; margin: 0 auto; display: grid; grid-template-columns: 
 .account-balance { font-size: min(19px, calc(100cqw / var(--len) * 1.62)); font-weight: 650; letter-spacing: -.02em; }
 .account-hero { display: flex; align-items: center; gap: 12px; font-size: min(34px, calc((100vw - 70px) / var(--len) * 1.7)); font-weight: 600; letter-spacing: -.03em; line-height: 1.2; }
 
+.banner { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 14px 16px 14px 20px; border-radius: 24px; }
+.banner p { flex: 1 1 260px; }
+.banner svg { flex: none; }
+
 /* Dashboard */
 .dash-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 20px; align-items: start; }
 .cats { grid-row: span 2; }
