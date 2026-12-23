@@ -2,7 +2,7 @@ import { Camera, Check, Download, ExternalLink, Monitor, Moon, Plus, RefreshCw, 
 import { useRef, useState } from 'react'
 import { applyImport, parseBackup, toCSV } from '../lib/backup'
 import { todayISO } from '../lib/dates'
-import { checkRepo, DATA_FILE, normalizeRepo } from '../lib/github'
+import { checkRepo, dataPath, DEFAULT_FOLDER, normalizeFolder, normalizeRepo } from '../lib/github'
 import { alive, ordered } from '../lib/ledger'
 import type { Category, Data, Kind } from '../lib/types'
 import { install, useInstall } from '../install'
@@ -162,17 +162,20 @@ function DataSection() {
 function GitHubSection() {
   const cfg = useGitHub(), status = useSyncStatus()
   const [repo, setRepo] = useState(''), [token, setToken] = useState('')
+  const [folder, setFolder] = useState(DEFAULT_FOLDER)
   const [error, setError] = useState(''), [busy, setBusy] = useState(false)
   const [leaving, setLeaving] = useState(false)
 
   const connect = async () => {
     const name = normalizeRepo(repo)
     if (!name) return setError('Tulis repo dengan format namamu/nama-repo.')
+    const dir = normalizeFolder(folder)
+    if (dir === null) return setError('Nama folder hanya boleh berisi huruf, angka, spasi, titik, - dan _.')
     if (!token.trim()) return setError('Tempel token GitHub-nya.')
     setError(''); setBusy(true)
     try {
       await checkRepo({ repo: name, token: token.trim() })
-      if (!attempt(() => githubStore.set({ repo: name, token: token.trim(), auto: true }))) return
+      if (!attempt(() => githubStore.set({ repo: name, folder: dir, token: token.trim(), auto: true }))) return
       setToken('')
       await syncNow()
     } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
@@ -189,6 +192,7 @@ function GitHubSection() {
             </span>
             <span>
               <b>{cfg.repo}</b>
+              <small>{dataPath(cfg)}</small>
               <small role="status">{status.state === 'syncing' ? 'Menyinkronkan…' : cfg.lastSync
                 ? `Terakhir sinkron ${new Date(cfg.lastSync).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : 'Belum pernah sinkron'}</small>
             </span>
@@ -201,19 +205,22 @@ function GitHubSection() {
           </div>
           {leaving && (
             <ConfirmDialog title="Putuskan GitHub?" confirm="Putuskan" onClose={() => setLeaving(false)} onConfirm={() => { githubStore.set(null); clearSyncError() }}>
-              <p>Token dihapus dari browser ini. Data di sini dan file {DATA_FILE} di repo tetap ada.</p>
+              <p>Token dihapus dari browser ini. Data di sini dan file {dataPath(cfg)} di repo tetap ada.</p>
             </ConfirmDialog>
           )}
         </>
       ) : (
         <form className="stack" noValidate onSubmit={(e) => { e.preventDefault(); void connect() }}>
-          <p className="hint">Simpan data di repo private milikmu, supaya aman dan sama di semua perangkat. Di HP, isi repo dan token yang sama.</p>
+          <p className="hint">Simpan data di repo private milikmu, supaya aman dan sama di semua perangkat. Di perangkat lain, isi repo dan folder yang sama.</p>
           <ol className="steps">
-            <li><a href="https://github.com/new" target="_blank" rel="noreferrer">Buat repo baru<ExternalLink size={13} aria-hidden /></a> dan pilih <b>Private</b>.</li>
+            <li><a href="https://github.com/new" target="_blank" rel="noreferrer">Buat repo baru<ExternalLink size={13} aria-hidden /></a> dan pilih <b>Private</b>, atau pakai repo private yang sudah ada.</li>
             <li><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">Buat token<ExternalLink size={13} aria-hidden /></a> khusus repo itu, dengan izin <b>Contents: Read and write</b>.</li>
-            <li>Isi keduanya di bawah.</li>
+            <li>Isi di bawah, lalu klik Hubungkan.</li>
           </ol>
           <Field label="Repo">{(id) => <input id={id} className="input" value={repo} onChange={(e) => setRepo(e.target.value)} placeholder="namamu/data-keuangan" autoCapitalize="none" autoComplete="off" spellCheck={false} />}</Field>
+          <Field label="Folder di repo" hint="Dibuat otomatis kalau belum ada. Kosongkan untuk menyimpan di halaman depan repo.">
+            {(id) => <input id={id} className="input" value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="tanpa folder" autoCapitalize="none" autoComplete="off" spellCheck={false} />}
+          </Field>
           <Field label="Token" error={error} hint="Tersimpan hanya di browser ini, dan tidak ikut ke file cadangan.">
             {(id) => <input id={id} className="input" type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder="github_pat_…" autoComplete="off" />}
           </Field>

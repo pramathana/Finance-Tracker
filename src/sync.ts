@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { OfflineError, syncOnce } from './lib/github'
+import { OfflineError, sameTarget, syncOnce } from './lib/github'
 import { mergeData, sameData } from './lib/merge'
 import { dataStore, githubStore } from './store'
 
@@ -24,7 +24,7 @@ export function syncNow(): Promise<void> {
     setStatus({ state: 'syncing' })
     try {
       await syncOnce(cfg, dataStore.get, (remote) => {
-        if (githubStore.get()?.repo !== cfg.repo) return // diputus atau diganti di tengah jalan
+        if (!sameTarget(githubStore.get(), cfg)) return // diputus atau diganti di tengah jalan
         const merged = mergeData(dataStore.get(), remote)
         applying = true
         try { if (!sameData(merged, dataStore.get())) dataStore.set(merged) } finally { applying = false }
@@ -32,7 +32,7 @@ export function syncNow(): Promise<void> {
         if (!sameData(merged, remote)) schedule()
       })
       const now = githubStore.get()
-      if (now?.repo === cfg.repo) githubStore.set({ ...now, lastSync: Date.now() })
+      if (now && sameTarget(now, cfg)) githubStore.set({ ...now, lastSync: Date.now() })
       setStatus({ state: 'idle' })
     } catch (e) {
       setStatus({ state: 'error', error: (e as Error).message })

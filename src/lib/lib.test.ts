@@ -5,7 +5,7 @@ import { accountBalances, byCategory, monthlySeries, summarize, totalBalance } f
 import { mergeData, sameData } from './merge'
 import { applyImport, parseBackup, toCSV } from './backup'
 import { makeDefaults } from './defaults'
-import { checkRepo, normalizeRepo, syncOnce } from './github'
+import { checkRepo, dataPath, normalizeFolder, normalizeRepo, syncOnce } from './github'
 import type { Data, Tx } from './types'
 
 const tx = (p: Partial<Tx>): Tx => ({
@@ -129,6 +129,20 @@ describe('GitHub', () => {
     expect(normalizeRepo('https://github.com/saya/keuangan.git')).toBe('saya/keuangan')
     expect(normalizeRepo(' saya/keuangan ')).toBe('saya/keuangan')
     expect(normalizeRepo('keuangan')).toBeNull()
+  })
+  it('merapikan nama folder dan menolak yang berbahaya', () => {
+    expect(['finance-tracker', ' /finance-tracker/ ', 'data\\\\uang', 'a//b', '', ' / '].map(normalizeFolder)).toEqual(['finance-tracker', 'finance-tracker', 'data/uang', 'a/b', '', ''])
+    expect(['..', 'a/../b', '.', '.git', 'a?b', 'a#b', 'a%2fb'].map(normalizeFolder)).toEqual(Array(7).fill(null))
+    expect([dataPath({ folder: 'finance-tracker' }), dataPath({ folder: '' }), dataPath({})]).toEqual(['finance-tracker/finance-tracker.json', 'finance-tracker.json', 'finance-tracker.json'])
+  })
+  it('membaca dan menulis di dalam folder', async () => {
+    const urls: string[] = []
+    await syncOnce({ ...cfg, folder: 'data uang/2026' }, () => withTx(tx({})), () => {}, async (u, init) => {
+      urls.push(`${init?.method ?? 'GET'} ${u}`)
+      return init?.method === 'PUT' ? res(201, {}) : res(404, {})
+    })
+    const at = 'https://api.github.com/repos/saya/keuangan/contents/data%20uang/2026/finance-tracker.json'
+    expect(urls).toEqual([`GET ${at}`, `PUT ${at}`])
   })
   it('menolak repo publik', async () => {
     await expect(checkRepo(cfg, async () => res(200, { private: false, permissions: { push: true } }))).rejects.toThrow(/publik/)

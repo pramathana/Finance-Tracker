@@ -2,19 +2,30 @@ import { parseBackup } from './backup'
 import { mergeData, sameData } from './merge'
 import type { Data } from './types'
 
-export interface GitHubConfig { repo: string; token: string }
+/** folder kosong = halaman depan repo. */
+export interface GitHubConfig { repo: string; token: string; folder?: string }
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>
 
 /** Gagal karena jaringan, jadi layak dicoba lagi sendiri. */
 export class OfflineError extends Error {}
 
-export const DATA_FILE = 'finance-tracker.json'
+const DATA_FILE = 'finance-tracker.json'
+export const DEFAULT_FOLDER = 'finance-tracker'
+export const dataPath = (cfg: Pick<GitHubConfig, 'folder'>) => (cfg.folder ? `${cfg.folder}/${DATA_FILE}` : DATA_FILE)
+/** Dua koneksi menunjuk file yang sama? */
+export const sameTarget = (a: GitHubConfig | null, b: GitHubConfig | null) => !!a && !!b && a.repo === b.repo && dataPath(a) === dataPath(b)
 const API = 'https://api.github.com'
 const browserFetch: Fetch = (url, init) => fetch(url, init)
 
 export function normalizeRepo(input: string): string | null {
   const s = input.trim().replace(/^(https?:\/\/)?(www\.)?github\.com\//i, '').replace(/\/+$/, '').replace(/\.git$/, '')
   return /^[\w.-]+\/[\w.-]+$/.test(s) ? s : null
+}
+
+/** Merapikan nama folder. '' = tanpa folder, null = nama tidak sah. */
+export function normalizeFolder(input: string): string | null {
+  const parts = input.trim().split(/[\\/]+/).map((p) => p.trim()).filter(Boolean)
+  return parts.every((p) => /^[\w .-]+$/.test(p) && !/^\.+$/.test(p) && p.toLowerCase() !== '.git') ? parts.join('/') : null
 }
 
 async function call(cfg: GitHubConfig, f: Fetch, path: string, init: RequestInit = {}): Promise<Response> {
@@ -55,8 +66,10 @@ function encode(text: string): string {
 }
 const decode = (b64: string) => new TextDecoder().decode(Uint8Array.from(atob(b64.replace(/\s/g, '')), (c) => c.charCodeAt(0)))
 
+const contentsUrl = (cfg: GitHubConfig) => `/repos/${cfg.repo}/contents/${dataPath(cfg).split('/').map(encodeURIComponent).join('/')}`
+
 async function readRemote(cfg: GitHubConfig, f: Fetch): Promise<{ sha: string; data: Data } | null> {
-  const r = await call(cfg, f, `/repos/${cfg.repo}/contents/${DATA_FILE}`)
+  const r = await call(cfg, f, contentsUrl(cfg))
   if (r.status === 404) return null
   if (!r.ok) throw explain(r.status, r)
   let file = await r.json()
@@ -70,7 +83,7 @@ async function readRemote(cfg: GitHubConfig, f: Fetch): Promise<{ sha: string; d
   try {
     return { sha, data: parseBackup(decode(file.content)) }
   } catch (e) {
-    throw new Error(`${DATA_FILE} di repo tidak bisa dibaca, jadi tidak ditimpa. ${(e as Error).message}`)
+    throw new Error(`${dataPath(cfg)} di repo tidak bisa dibaca, jadi tidak ditimpa. ${(e as Error).message}`)
   }
 }
 
@@ -83,7 +96,7 @@ export async function syncOnce(cfg: GitHubConfig, getLocal: () => Data, apply: (
     const remote = await readRemote(cfg, f)
     const merged = remote ? mergeData(getLocal(), remote.data) : getLocal()
     if (!remote || !sameData(merged, remote.data)) {
-      const r = await call(cfg, f, `/repos/${cfg.repo}/contents/${DATA_FILE}`, {
+      const r = await call(cfg, f, contentsUrl(cfg), {
         method: 'PUT',
         body: JSON.stringify({ message: 'Sinkron data Finance Tracker', content: encode(JSON.stringify(merged)), ...(remote ? { sha: remote.sha } : {}) }),
       })
