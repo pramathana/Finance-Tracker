@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-N+MGrz19WlgUhgOwBgpIX45Z1CBeiOaaKrvT9AjQNPo='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.github.com https://www.googleapis.com; object-src 'none'; base-uri 'none'; form-action 'none'" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="description" content="Catat income dan outcome, dan lihat dana kamu ada di rekening mana." />
+    <title>Finance Tracker</title>
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Finance" />
+    <meta name="theme-color" content="#d9d5e6" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <script>
+      // Pasang tema sebelum halaman digambar, supaya tidak berkedip.
+      try {
+        var t = (JSON.parse(localStorage.getItem('ft:settings')) || {}).theme
+      } catch (e) {}
+      if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+      document.documentElement.dataset.theme = t
+      document.querySelector('meta[name=theme-color]').content = t === 'dark' ? '#2a1f1b' : '#d9d5e6'
+    </script>
+    <script type="module" crossorigin src="./assets/index-Dv1nL55g.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-CYewhzg3.css">
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>
