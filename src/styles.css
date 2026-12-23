@@ -160,6 +160,11 @@ main { max-width: 1280px; margin: 0 auto; display: grid; grid-template-columns: 
 :root:not([data-theme='dark']) :is(.c-blue, .c-violet, .c-green, .c-red) { color: #fff; }
 .dot { flex: none; display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
 .group-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 34px; margin-bottom: 4px; font-size: 16px; font-weight: 650; }
+.cat-bars li { display: flex; align-items: center; }
+.cat-bars li > .cat-row { flex: 1; min-width: 0; }
+.pocket-tools { margin: 10px 0; }
+.pocket-tools + .sums { margin-top: 0; }
+.link { font-weight: 650; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 .flow-detail { padding-top: 14px; border-top: 1px solid var(--line); gap: 12px; }
 .flow-detail h4 { font-size: 15px; }
 .cat-bars + .sums, .cat-bars + .btn + .sums, .hint + .sums { margin-top: 10px; }

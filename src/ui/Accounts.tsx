@@ -3,9 +3,9 @@ import { useState } from 'react'
 import { ACCOUNT_PRESETS } from '../lib/defaults'
 import { accountBalances, accountSummary, alive, byCategory, newestFirst, ordered } from '../lib/ledger'
 import { formatRp, groupDigits, parseAmount } from '../lib/money'
-import { pockets } from '../lib/pocket'
-import type { ColorKey, Tx } from '../lib/types'
-import { newId, remove, save, useData } from '../store'
+import { categoryGroups, nameKey, pockets } from '../lib/pocket'
+import type { Category, ColorKey, Tx } from '../lib/types'
+import { newId, remove, save, setHiddenPockets, useData } from '../store'
 import { CategoryBars } from './Charts'
 import { useDialog } from './dialogs'
 import { attempt, ConfirmDialog, Dialog, Dot, Field, fit, Money, MoneyInput, toast, useMoney } from './kit'
@@ -67,6 +67,8 @@ export function AccountsPanel() {
 export function AccountDialog({ id, onClose }: { id: string; onClose: () => void }) {
   const data = useData(), open = useDialog(), money = useMoney()
   const [picked, setPicked] = useState('')
+  // Diurungkan di dalam dialog, karena notifikasi di luar dialog tidak bisa diklik.
+  const [removed, setRemoved] = useState<Category[]>([])
   const a = data.accounts.find((x) => x.id === id)
   if (!a) return null
   const sum = accountSummary(data, id), balance = sum.balance
@@ -75,9 +77,20 @@ export function AccountDialog({ id, onClose }: { id: string; onClose: () => void
   const groups = ([['income', 'Income'], ['expense', 'Outcome']] as const).map(([kind, label]) => ({ kind, label, rows: byCategory(data, kind, null, id) }))
   const pickedName = data.categories.find((c) => c.id === picked)?.name
   const pick = (c: string) => setPicked(c === picked ? '' : c)
+  const group = categoryGroups(data), isPicked = (c?: string) => !!c && group(c).id === picked
   /** Transaksi yang menyentuh dana kategori terpilih di rekening ini. */
-  const touches = (t: Tx) => (t.type !== 'transfer' ? t.categoryId === picked
-    : (t.toAccountId === id && t.categoryId === picked) || (t.accountId === id && t.fromCategoryId === picked))
+  const touches = (t: Tx) => (t.type !== 'transfer' ? isPicked(t.categoryId)
+    : (t.toAccountId === id && isPicked(t.categoryId)) || (t.accountId === id && isPicked(t.fromCategoryId)))
+  const empty = kept.list.filter((p) => p.left === 0).map((p) => p.category)
+  const drop = (cats: Category[]) => {
+    if (!attempt(() => setHiddenPockets(id, (keys) => [...keys, ...cats.map((c) => nameKey(c.name))]))) return
+    setRemoved(cats)
+    if (cats.some((c) => c.id === picked)) setPicked('')
+  }
+  const undrop = () => {
+    const back = new Set(removed.map((c) => nameKey(c.name)))
+    if (attempt(() => setHiddenPockets(id, (keys) => keys.filter((k) => !back.has(k))))) setRemoved([])
+  }
   const parts: [string, number][] = [
     ['Saldo awal', sum.initial], ['Income', sum.income], ['Outcome', -sum.expense],
     ['Pindah dana masuk', sum.transferIn], ['Pindah dana keluar', -sum.transferOut],
@@ -94,8 +107,16 @@ export function AccountDialog({ id, onClose }: { id: string; onClose: () => void
         <section>
           <h3 className="group-head"><span>Dana per kategori</span></h3>
           {kept.list.length > 0
-            ? <CategoryBars rows={kept.list.map((p) => ({ category: p.category, total: p.left }))} color={a.color} limit={8} picked={picked} onPick={pick} />
+            ? <CategoryBars rows={kept.list.map((p) => ({ category: p.category, total: p.left }))} color={a.color} limit={8} picked={picked} onPick={pick} onRemove={(c) => drop([c])} />
             : <p className="hint">Belum ada kategori di {a.name}. Klik Pindah dana untuk membagi uangnya ke kategori.</p>}
+          {(empty.length > 1 || removed.length > 0) && (
+            <div className="row pocket-tools">
+              {empty.length > 1 && <button type="button" className="chip" onClick={() => drop(empty)}><Trash2 size={14} aria-hidden />Hapus {empty.length} kategori kosong</button>}
+              {removed.length > 0 && (
+                <p className="hint" role="status">{removed.length === 1 ? removed[0].name : `${removed.length} kategori`} dihapus dari {a.name}. <button type="button" className="link" onClick={undrop}>Urungkan</button></p>
+              )}
+            </div>
+          )}
           <dl className="sums">
             {kept.list.length > 0 && kept.free !== 0 && <div><dt>Tanpa kategori</dt><dd><Money value={kept.free} /></dd></div>}
             <div className="total"><dt>Total uang di {a.name}</dt><dd><Money value={balance} /></dd></div>
@@ -154,7 +175,7 @@ export function AccountFormDialog({ id, onClose }: { id?: string; onClose: () =>
     if (e.name || target === null) return
     const initial = (a?.initial ?? 0) + target - current
     const order = a?.order ?? Math.max(-1, ...data.accounts.map((x) => x.order)) + 1
-    if (attempt(() => save('accounts', { id: id ?? newId(), name: clean, color, initial, order }))) {
+    if (attempt(() => save('accounts', { ...a, id: id ?? newId(), name: clean, color, initial, order }))) {
       toast(`Rekening ${clean} tersimpan`)
       onClose()
     }

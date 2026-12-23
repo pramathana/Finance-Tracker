@@ -84,6 +84,14 @@ export function remove(k: keyof Lists, ids: string[]): void {
   })
 }
 
+/** Mengatur kategori dana kosong mana yang dihapus dari tampilan satu rekening. */
+export function setHiddenPockets(accountId: string, change: (keys: string[]) => string[]): void {
+  const a = dataStore.get().accounts.find((x) => x.id === accountId)
+  if (!a) return
+  const { hidden = [], ...rest } = a, next = [...new Set(change(hidden))]
+  if (next.join() !== hidden.join()) save('accounts', { ...rest, ...(next.length ? { hidden: next } : {}) })
+}
+
 /** Rencana menjadi transaksi, dalam satu langkah supaya tidak pernah tersimpan setengah jalan. */
 export function realizePlans(made: Tx[]): void {
   const d = dataStore.get(), ids = new Set(made.map((t) => t.id)), old = new Map(d.txs.map((t) => [t.id, t.updatedAt]))

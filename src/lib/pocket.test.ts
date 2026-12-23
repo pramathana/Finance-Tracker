@@ -72,4 +72,25 @@ describe('dana per kategori di rekening', () => {
     const d = make(move(300, 'cat-transport', { fromCategoryId: 'cat-gaji' })), { categoryId: _a, fromCategoryId: _b, ...bare } = d.txs[0], old = { ...d, txs: [bare] }
     for (const m of [mergeData(d, old), mergeData(old, d)]) expect([m.txs[0].categoryId, m.txs[0].fromCategoryId]).toEqual(['cat-transport', 'cat-gaji'])
   })
+  it('kategori bernama sama dari income dan outcome jadi satu', () => {
+    const d = make(pay(500, { accountId: 'acc-flip', categoryId: 'cat-lain-masuk' }), move(100, 'cat-lain-keluar'), tx({ amount: 50, categoryId: 'cat-lain-keluar' }))
+    expect(at(d)).toEqual([[['cat-lain-keluar', 550]], 0])
+    d.categories.push({ id: 'dobel', name: '  transportasi ', kind: 'income', icon: 'dots', order: 9, updatedAt: 1 })
+    d.txs.push(pay(40, { accountId: 'acc-flip', categoryId: 'dobel' }), move(10, 'cat-transport'))
+    expect(at(d)[0]).toEqual([['cat-lain-keluar', 550], ['cat-transport', 50]])
+  })
+  it('kategori kosong yang dihapus hilang, dan muncul lagi kalau terisi', () => {
+    const hide = (d: Data): Data => ({ ...d, accounts: d.accounts.map((a) => (a.id === 'acc-flip' ? { ...a, hidden: ['transportasi'] } : a)) })
+    const spent = [move(100, 'cat-transport'), tx({ amount: 100 })]
+    expect(at(make(...spent))[0]).toEqual([['cat-transport', 0]])
+    expect(at(hide(make(...spent)))).toEqual([[], 0])
+    expect(at(hide(make(...spent, move(70, 'cat-transport'))))).toEqual([[['cat-transport', 70]], 0])
+    const d = hide(make())
+    expect(sameData(parseBackup(JSON.stringify(d)), d)).toBe(true)
+  })
+  it('kategori yang dihapus di Setting tidak tampil lagi kalau dananya sudah nol', () => {
+    const d = make(move(100, 'cat-transport'), tx({ amount: 100 }))
+    d.categories = d.categories.map((c) => (c.id === 'cat-transport' ? { ...c, deletedAt: 5 } : c))
+    expect(at(d)).toEqual([[], 0])
+  })
 })

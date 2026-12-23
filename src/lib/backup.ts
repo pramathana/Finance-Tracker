@@ -27,6 +27,7 @@ export function parseBackup(text: string): Data {
   const accounts = rows(raw, 'accounts').map((r): Account => ({
     ...base(r), name: str(r, 'name'), initial: num(r, 'initial'), order: num(r, 'order'),
     color: COLORS.includes(r.color as ColorKey) ? (r.color as ColorKey) : 'blue',
+    ...(Array.isArray(r.hidden) && r.hidden.length ? { hidden: r.hidden.filter((x) => typeof x === 'string') } : {}),
   }))
   const categories = rows(raw, 'categories').map((r): Category => ({
     ...base(r), name: str(r, 'name'), icon: str(r, 'icon'), order: num(r, 'order'),

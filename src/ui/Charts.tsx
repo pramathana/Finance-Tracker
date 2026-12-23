@@ -1,7 +1,8 @@
+import { Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { formatMonth, formatMonthShort } from '../lib/dates'
 import type { byCategory, monthlySeries } from '../lib/ledger'
-import type { ColorKey, Kind } from '../lib/types'
+import type { Category, ColorKey, Kind } from '../lib/types'
 import { CategoryIcon } from './icons'
 import { Money, useMoney } from './kit'
 
@@ -45,8 +46,10 @@ export function FlowChart({ rows, month, onPick }: { rows: ReturnType<typeof mon
 }
 
 /** Kategori terbesar. Satu warna, karena yang dibandingkan panjangnya. */
-export function CategoryBars({ rows, onPick, limit = 7, kind = 'expense', picked, color }: {
+export function CategoryBars({ rows, onPick, limit = 7, kind = 'expense', picked, color, onRemove }: {
   rows: ReturnType<typeof byCategory>; onPick?: (id: string) => void; limit?: number; kind?: Kind; picked?: string; color?: ColorKey
+  /** Diisi = baris yang nilainya nol punya tombol hapus. */
+  onRemove?: (c: Category) => void
 }) {
   const [all, setAll] = useState(false)
   const total = rows.reduce((s, r) => s + r.total, 0)
@@ -66,6 +69,7 @@ export function CategoryBars({ rows, onPick, limit = 7, kind = 'expense', picked
               <span className="track">{t > 0 && <i style={{ width: `${(t / rows[0].total) * 100}%`, background: color && `var(--c-${color})` }} />}</span>
               <small>{share(t)}</small>
             </Row>
+            {onRemove && t === 0 && <button type="button" className="icon-btn" onClick={() => onRemove(c)} aria-label={`Hapus ${c.name}`} title={`Hapus ${c.name}`}><Trash2 size={17} /></button>}
           </li>
         ))}
       </ul>

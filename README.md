@@ -165,6 +165,8 @@ Klik kartu rekening di Dashboard untuk melihat **Dana per kategori** dan total u
 - Income menambah dana kategorinya, misalnya Gaji.
 - Outcome mengurangi dana kategori yang sama di rekening itu. Kalau tidak ada, yang dipakai dana tanpa kategori, lalu dana dari income. Dana yang sudah disisihkan tidak disentuh.
 - Pindah dana tidak dihitung sebagai income atau outcome.
+- Kategori yang dananya sudah nol bisa dihapus dari rekening itu lewat ikon tempat sampah. Riwayatnya tetap ada, dan kategorinya muncul lagi kalau diisi.
+- Kategori bernama sama digabung jadi satu, walau yang satu dari income dan yang lain dari outcome.
 
 ## Aturan hitungan
 

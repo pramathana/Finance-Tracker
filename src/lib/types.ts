@@ -16,6 +16,8 @@ export interface Account extends Rec {
   /** Saldo sebelum transaksi apa pun dicatat. */
   initial: number
   order: number
+  /** Nama kategori dana (lihat nameKey) yang dihapus dari rekening ini. Hanya berlaku selama dananya nol. */
+  hidden?: string[]
 }
 
 export interface Category extends Rec {

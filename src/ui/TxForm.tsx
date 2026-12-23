@@ -4,9 +4,9 @@ import { isValidISO, todayISO } from '../lib/dates'
 import { accountBalances, effectOn, ordered } from '../lib/ledger'
 import { formatRp, groupDigits, MAX_AMOUNT, parseAmount } from '../lib/money'
 import { actualDate } from '../lib/plan'
-import { pockets } from '../lib/pocket'
+import { categoryGroups, nameKey, pockets } from '../lib/pocket'
 import type { Account, Category, Kind, Plan, Tx, TxType } from '../lib/types'
-import { newId, realizePlans, remove, restorePlans, save, setSettings, useData, useSettings } from '../store'
+import { newId, realizePlans, remove, restorePlans, save, setHiddenPockets, setSettings, useData, useSettings } from '../store'
 import { CATEGORY_ICONS, CategoryIcon } from './icons'
 import { attempt, Dialog, Dot, Field, MoneyInput, Segmented, toast, useMoney, useToday } from './kit'
 
@@ -78,7 +78,10 @@ function PocketPicker({ label, accountId, value, onChange, create, error }: {
   const { list, free } = pockets(data, accountId)
   // Kategori yang baru dibuat belum punya uang di sini, tapi harus langsung terlihat terpilih.
   const extra = value && !list.some((p) => p.category.id === value) ? data.categories.find((c) => c.id === value) : undefined
-  const options = [...list.map((p) => ({ id: p.category.id, name: p.category.name, amount: p.left })), ...(extra ? [{ id: extra.id, name: extra.name, amount: 0 }] : []), { id: '', name: 'Tanpa kategori', amount: free }]
+  // Sebagai sumber, dana kosong tidak ada gunanya ditawarkan.
+  const offered = create ? list : list.filter((p) => p.left > 0 || p.category.id === value)
+  const showFree = create || !value || free > 0 || !offered.length
+  const options = [...offered.map((p) => ({ id: p.category.id, name: p.category.name, amount: p.left })), ...(extra ? [{ id: extra.id, name: extra.name, amount: 0 }] : []), ...(showFree ? [{ id: '', name: 'Tanpa kategori', amount: free }] : [])]
   return (
     <fieldset className="picker">
       <legend>{label}</legend>
@@ -92,7 +95,7 @@ function PocketPicker({ label, accountId, value, onChange, create, error }: {
         {create && <button type="button" className="account-chip add" onClick={() => setAdding(true)}><Plus size={16} aria-hidden /><b>Kategori baru</b></button>}
       </div>
       {error && <p className="error" role="alert">{error}</p>}
-      {adding && <CategoryDialog kind="expense" reuse={ordered(data.categories.filter((c) => c.kind === 'expense' && !options.some((o) => o.id === c.id)))} onClose={() => setAdding(false)} onSaved={onChange} />}
+      {adding && <CategoryDialog kind="expense" reuse={ordered(data.categories.filter((c) => c.kind === 'expense' && !options.some((o) => nameKey(o.name) === nameKey(c.name))))} onClose={() => setAdding(false)} onSaved={onChange} />}
     </fieldset>
   )
 }
@@ -107,7 +110,7 @@ export function CategoryDialog({ kind, category, onClose, onSaved, footer, reuse
   const [error, setError] = useState('')
   const submit = () => {
     const clean = name.trim()
-    const same = ordered(data.categories).find((c) => c.kind === kind && c.id !== category?.id && c.name.toLowerCase() === clean.toLowerCase())
+    const same = ordered(data.categories).find((c) => (reuse || c.kind === kind) && c.id !== category?.id && nameKey(c.name) === nameKey(clean))
     if (!clean) return setError('Beri nama kategorinya.')
     if (same && reuse) { onSaved?.(same.id); return onClose() }
     if (same) return setError(`Kategori "${clean}" sudah ada.`)
@@ -263,10 +266,11 @@ export function TransferForm({ tx, accountId, onDone, footer }: { tx?: Tx; accou
   const [fee, setFee] = useState('')
   /** Pilihan awal: dana tanpa kategori kalau ada, selain itu kategori yang dananya paling banyak. */
   const firstPocket = (id: string) => { const p = pockets(data, id); return p.free > 0 ? '' : p.list[0]?.category.id ?? '' }
+  const same = (id?: string) => (id ? categoryGroups(data)(id).id : '')
   const [from, setFrom] = useState(tx?.accountId ?? accountId ?? '')
-  const [fromCategory, setFromCategory] = useState(tx ? tx.fromCategoryId ?? '' : from && firstPocket(from))
+  const [fromCategory, setFromCategory] = useState(tx ? same(tx.fromCategoryId) : from && firstPocket(from))
   const [to, setTo] = useState(tx?.toAccountId ?? '')
-  const [category, setCategory] = useState(tx?.categoryId ?? '')
+  const [category, setCategory] = useState(same(tx?.categoryId))
   const [date, setDate] = useState(tx?.date ?? todayISO())
   const [note, setNote] = useState(tx?.note ?? '')
   const [tried, setTried] = useState(false)
@@ -298,7 +302,9 @@ export function TransferForm({ tx, accountId, onDone, footer }: { tx?: Tx; accou
       id: newId(), type: 'expense', amount: feeValue, date, accountId: from, categoryId: 'cat-admin',
       note: `Pindah dana ${nameOf(from)} ke ${nameOf(to)}`, createdAt: now - 1, updatedAt: 0,
     } : null
-    if (!attempt(() => { save('txs', rec); if (feeTx) save('txs', feeTx) })) return
+    // Kategori yang pernah dihapus dari rekening tujuan dan sekarang diisi lagi ditampilkan seterusnya.
+    const shown = nameKey(catName(category))
+    if (!attempt(() => { save('txs', rec); if (feeTx) save('txs', feeTx); if (category) setHiddenPockets(to, (keys) => keys.filter((k) => k !== shown)) })) return
     toast(from === to ? `${formatRp(value!)} digeser ke ${catName(category)} di ${nameOf(to)}` : `${formatRp(value!)} pindah dari ${nameOf(from)} ke ${nameOf(to)}`, {
       action: { label: 'Urungkan', run: () => attempt(() => (tx ? save('txs', tx) : remove('txs', [rec.id, ...(feeTx ? [feeTx.id] : [])]))) },
     })
