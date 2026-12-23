@@ -45,15 +45,21 @@ function AccountPicker({ label, value, onChange, include, exclude, error }: {
   )
 }
 
-function CategoryPicker({ kind, value, onChange, error }: { kind: Kind; value: string; onChange: (id: string) => void; error?: string }) {
+/** optional: judul lain dan pilihan "Tanpa kategori". */
+function CategoryPicker({ kind, value, onChange, error, optional }: { kind: Kind; value: string; onChange: (id: string) => void; error?: string; optional?: { label: string; hint: string } }) {
   const data = useData(), name = useId()
   const [adding, setAdding] = useState(false)
   const list = ordered(data.categories.filter((c) => c.kind === kind))
   const old = value && !list.some((c) => c.id === value) ? data.categories.find((c) => c.id === value) : undefined
   return (
     <fieldset className="picker">
-      <legend>Kategori</legend>
+      <legend>{optional?.label ?? 'Kategori'}</legend>
       <div className="category-chips">
+        {optional && (
+          <label className={`category-chip ${value ? '' : 'on'}`}>
+            <input type="radio" name={name} checked={!value} onChange={() => onChange('')} />Tanpa kategori
+          </label>
+        )}
         {(old ? [...list, old] : list).map((c) => (
           <label key={c.id} className={`category-chip ${c.id === value ? 'on' : ''}`}>
             <input type="radio" name={name} checked={c.id === value} onChange={() => onChange(c.id)} />
@@ -63,6 +69,7 @@ function CategoryPicker({ kind, value, onChange, error }: { kind: Kind; value: s
         <button type="button" className="category-chip add" onClick={() => setAdding(true)}><Plus size={16} aria-hidden />Kategori baru</button>
       </div>
       {error && <p className="error" role="alert">{error}</p>}
+      {optional && <p className="hint">{optional.hint}</p>}
       {adding && <CategoryDialog kind={kind} onClose={() => setAdding(false)} onSaved={onChange} />}
     </fieldset>
   )
@@ -224,6 +231,7 @@ export function TransferForm({ tx, accountId, onDone, footer }: { tx?: Tx; accou
   const [fee, setFee] = useState('')
   const [from, setFrom] = useState(tx?.accountId ?? accountId ?? '')
   const [to, setTo] = useState(tx?.toAccountId ?? '')
+  const [category, setCategory] = useState(tx?.categoryId ?? '')
   const [date, setDate] = useState(tx?.date ?? todayISO())
   const [note, setNote] = useState(tx?.note ?? '')
   const [tried, setTried] = useState(false)
@@ -243,7 +251,7 @@ export function TransferForm({ tx, accountId, onDone, footer }: { tx?: Tx; accou
     if (Object.values(errors).some(Boolean)) return
     const now = Date.now()
     const rec: Tx = {
-      id: tx?.id ?? newId(), type: 'transfer', amount: value!, date, accountId: from, toAccountId: to,
+      id: tx?.id ?? newId(), type: 'transfer', amount: value!, date, accountId: from, toAccountId: to, ...(category ? { categoryId: category } : {}),
       note: note.trim(), createdAt: tx?.createdAt ?? now, updatedAt: 0,
     }
     const feeTx: Tx | null = feeValue ? {
@@ -269,6 +277,9 @@ export function TransferForm({ tx, accountId, onDone, footer }: { tx?: Tx; accou
       </Field>
       <AccountPicker label="Dari" value={from} onChange={(id) => { setFrom(id); if (id === to) setTo('') }} include={tx?.accountId} error={tried ? errors.from : ''} />
       <AccountPicker label="Ke" value={to} onChange={setTo} exclude={from} include={tx?.toAccountId} error={tried ? errors.to : ''} />
+      <CategoryPicker kind="expense" value={category} onChange={setCategory} optional={{
+        label: 'Untuk kategori (opsional)', hint: `Uangnya disisihkan untuk kategori ini di ${nameOf(to) || 'rekening tujuan'}. Belum dihitung sebagai outcome sampai dipakai.`,
+      }} />
       <div className="two">
         <DateField value={date} onChange={setDate} error={tried ? errors.date : ''} />
         {tx ? noteField : (

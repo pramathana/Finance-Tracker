@@ -35,6 +35,7 @@ export function TxList({ txs, forAccount, dayTotals }: { txs: Tx[]; forAccount?:
             {d.items.map((t) => {
               const from = accounts.get(t.accountId), to = accounts.get(t.toAccountId ?? '')
               const cat = t.type === 'transfer' ? null : cats.get(t.categoryId ?? '') ?? unknownCategory('', t.type)
+              const purpose = t.type === 'transfer' && t.categoryId ? cats.get(t.categoryId)?.name : undefined
               const label = cat ? cat.name : 'Pindah dana'
               const effect = forAccount ? effectOn(t, forAccount) : t.type === 'income' ? 1 : t.type === 'expense' ? -1 : 0
               return (
@@ -45,6 +46,7 @@ export function TxList({ txs, forAccount, dayTotals }: { txs: Tx[]; forAccount?:
                       <b>{t.note || label}</b>
                       <small>
                         {t.note && <span>{label}</span>}
+                        {purpose && <span>Untuk {purpose}</span>}
                         {from && <span><Dot color={from.color} />{from.name}{to && ` ke ${to.name}`}</span>}
                       </small>
                     </span>

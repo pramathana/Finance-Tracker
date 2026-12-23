@@ -3,10 +3,12 @@ import { useState } from 'react'
 import { ACCOUNT_PRESETS } from '../lib/defaults'
 import { accountBalances, accountSummary, alive, byCategory, newestFirst, ordered } from '../lib/ledger'
 import { formatRp, groupDigits, parseAmount } from '../lib/money'
+import { pockets } from '../lib/pocket'
 import type { ColorKey } from '../lib/types'
 import { newId, remove, save, useData } from '../store'
 import { CategoryBars } from './Charts'
 import { useDialog } from './dialogs'
+import { CategoryIcon } from './icons'
 import { attempt, ConfirmDialog, Dialog, Dot, Field, fit, Money, MoneyInput, toast, useMoney } from './kit'
 import { TxList } from './TxList'
 
@@ -71,7 +73,9 @@ export function AccountDialog({ id, onClose }: { id: string; onClose: () => void
   const sum = accountSummary(data, id), balance = sum.balance
   const txs = alive(data.txs).filter((t) => t.accountId === id || t.toAccountId === id).sort(newestFirst)
   const groups = ([['expense', 'Outcome'], ['income', 'Income']] as const).map(([kind, label]) => ({ kind, label, rows: byCategory(data, kind, null, id) }))
-  const pickedName = groups.flatMap((g) => g.rows).find((r) => r.category.id === picked)?.category.name
+  const kept = pockets(data, id)
+  const pickedName = data.categories.find((c) => c.id === picked)?.name
+  const pick = (c: string) => setPicked(c === picked ? '' : c)
   const parts: [string, number][] = [
     ['Saldo awal', sum.initial], ['Income', sum.income], ['Outcome', -sum.expense],
     ['Pindah dana masuk', sum.transferIn], ['Pindah dana keluar', -sum.transferOut],
@@ -87,10 +91,29 @@ export function AccountDialog({ id, onClose }: { id: string; onClose: () => void
         </div>
         {txs.length ? (
           <>
+            {kept.list.length > 0 && (
+              <section>
+                <h3 className="group-head"><span>Uang per kategori</span></h3>
+                <ul className="cat-bars pockets">
+                  {kept.list.map(({ category: c, put, used, left }) => (
+                    <li key={c.id}>
+                      <button type="button" className={c.id === picked ? 'on' : ''} aria-pressed={c.id === picked} onClick={() => pick(c.id)} title={`Lihat transaksi ${c.name}`}>
+                        <span className="tx-icon"><CategoryIcon icon={c.icon} /></span>
+                        <span className="cat-name">{c.name}</span>
+                        <span className="cat-total"><Money value={left} /></span>
+                        <span className="track"><i style={{ width: `${Math.max(0, Math.min(1, left / put)) * 100}%`, background: `var(--c-${a.color})` }} /></span>
+                        <small>{left < 0 ? 'Kelewatan. ' : ''}Terpakai <Money value={used} /> dari <Money value={put} /></small>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <p className="free"><span>Belum dibagi ke kategori</span><Money value={kept.free} /></p>
+              </section>
+            )}
             {groups.map((g) => g.rows.length > 0 && (
               <section key={g.kind}>
                 <h3 className="group-head"><span>{g.label} per kategori</span><Money value={sum[g.kind]} /></h3>
-                <CategoryBars kind={g.kind} rows={g.rows} limit={5} picked={picked} onPick={(c) => setPicked(c === picked ? '' : c)} />
+                <CategoryBars kind={g.kind} rows={g.rows} limit={5} picked={picked} onPick={pick} />
               </section>
             ))}
             <dl className="sums">

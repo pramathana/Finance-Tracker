@@ -9,6 +9,7 @@ Pencatat income dan outcome, lengkap dengan posisi dana di tiap rekening.
 - [Sambungkan ke GitHub](#sambungkan-ke-github)
 - [Kalau ada masalah](#kalau-ada-masalah)
 - [Rencana income dan outcome](#rencana-income-dan-outcome)
+- [Bagi uang per kategori](#bagi-uang-per-kategori)
 - [Aturan hitungan](#aturan-hitungan)
 - [Menjalankan di laptop sendiri](#menjalankan-di-laptop-sendiri)
 - [Mengembangkan](#mengembangkan)
@@ -147,6 +148,20 @@ Rencana tampil di atas daftar transaksi dan **belum dihitung** ke saldo, total, 
 - Kalau disimpan sebelum tanggalnya tiba, transaksinya dicatat dengan tanggal hari ini.
 - Tombol **Lengkapi** berarti masih ada kategori atau rekening yang belum dipilih.
 - Rencana ikut tersinkron dan masuk ke file cadangan.
+
+## Bagi uang per kategori
+
+Untuk menyisihkan uang di satu rekening, misalnya di Flip ada jatah bensin dan jatah skincare.
+
+1. Klik **Pindah dana**, lalu isi nominal, rekening asal, dan rekening tujuan.
+2. Di **Untuk kategori**, pilih kategorinya, misalnya Transportasi.
+3. Klik **Pindahkan dana**.
+
+Klik kartu rekening tujuannya di Dashboard. Di **Uang per kategori** terlihat sisa uang tiap kategori, berapa yang sudah terpakai, dan uang yang belum dibagi. Sisanya berkurang sendiri saat kamu mencatat outcome dengan kategori dan rekening yang sama.
+
+- Pindah dana berkategori tetap tidak dihitung sebagai outcome.
+- Pindah dana lama bisa diberi kategori: klik transaksinya, pilih kategori, lalu simpan.
+- Outcome sebelum kategori itu pertama kali diisi tidak mengurangi sisanya.
 
 ## Aturan hitungan
 

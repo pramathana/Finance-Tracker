@@ -10,9 +10,13 @@ export function canonical(v: unknown): string {
 }
 export const sameData = (a: Data, b: Data) => canonical(a) === canonical(b)
 
-// Cap waktu sama: pilih lewat isi, jadi kedua perangkat memilih pemenang yang sama.
-const newer = <T extends { updatedAt: number }>(a: T, b: T) =>
-  a.updatedAt !== b.updatedAt ? (a.updatedAt > b.updatedAt ? a : b) : canonical(a) >= canonical(b) ? a : b
+// Cap waktu sama: yang isinya lebih lengkap menang, karena versi lama aplikasi membuang kolom yang belum dikenalnya.
+// Kalau sama lengkap, pilih lewat isi, jadi kedua perangkat memilih pemenang yang sama.
+const fields = (r: object) => Object.values(r).filter((v) => v !== undefined).length
+const newer = <T extends { updatedAt: number }>(a: T, b: T): T => {
+  const d = a.updatedAt - b.updatedAt || fields(a) - fields(b)
+  return d ? (d > 0 ? a : b) : canonical(a) >= canonical(b) ? a : b
+}
 
 function mergeList<T extends Rec>(a: T[], b: T[]): T[] {
   const out = new Map(a.map((r) => [r.id, r]))

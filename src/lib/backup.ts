@@ -39,7 +39,7 @@ export function parseBackup(text: string): Data {
     if (amount <= 0) fail('nominal harus lebih dari 0')
     return {
       ...base(r), type, amount, date, accountId: str(r, 'accountId'), note: str(r, 'note'), createdAt: num(r, 'createdAt'),
-      ...(type === 'transfer' ? { toAccountId: str(r, 'toAccountId') } : { categoryId: str(r, 'categoryId') }),
+      ...(type === 'transfer' ? { toAccountId: str(r, 'toAccountId'), ...(r.categoryId ? { categoryId: str(r, 'categoryId') } : {}) } : { categoryId: str(r, 'categoryId') }),
     }
   })
   // Data dari versi sebelum ada rencana belum punya daftar ini.
