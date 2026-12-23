@@ -168,7 +168,7 @@ function DangerSection() {
     <section className="panel glass danger-zone">
       <header className="panel-head"><h2>Zona berbahaya</h2></header>
       <div className="setting-row">
-        <span><b>Hapus semua transaksi</b><small>Rekening, kategori, dan profil tetap ada. Saldo kembali ke saldo awal.</small></span>
+        <span><b>Hapus semua transaksi</b><small>Rekening, kategori, rencana, dan profil tetap ada. Saldo kembali ke saldo awal.</small></span>
         <button type="button" className="btn danger" disabled={!txs.length} onClick={() => setAsk('txs')}>Hapus transaksi</button>
       </div>
       <div className="setting-row">

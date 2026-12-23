@@ -1,7 +1,7 @@
 import { isValidISO } from './dates'
 import { alive, newestFirst } from './ledger'
 import { mergeData } from './merge'
-import type { Account, Category, ColorKey, Data, Rec, Tx } from './types'
+import type { Account, Category, ColorKey, Data, Plan, Rec, Tx } from './types'
 
 const COLORS: ColorKey[] = ['yellow', 'blue', 'orange', 'aqua', 'violet', 'green', 'magenta', 'red']
 type Raw = Record<string, unknown>
@@ -42,9 +42,20 @@ export function parseBackup(text: string): Data {
       ...(type === 'transfer' ? { toAccountId: str(r, 'toAccountId') } : { categoryId: str(r, 'categoryId') }),
     }
   })
+  // Data dari versi sebelum ada rencana belum punya daftar ini.
+  const plans = (raw.plans === undefined ? [] : rows(raw, 'plans')).map((r): Plan => {
+    const type = r.type === 'income' || r.type === 'expense' ? r.type : fail('jenis rencana')
+    const date = str(r, 'date'), amount = num(r, 'amount')
+    if (!isValidISO(date)) fail(`tanggal rencana "${date}"`)
+    if (amount <= 0) fail('nominal rencana harus lebih dari 0')
+    return {
+      ...base(r), type, amount, date, note: str(r, 'note'), createdAt: num(r, 'createdAt'),
+      ...(r.accountId ? { accountId: str(r, 'accountId') } : {}), ...(r.categoryId ? { categoryId: str(r, 'categoryId') } : {}),
+    }
+  })
   const p = isObj(raw.profile) ? raw.profile : fail('profil tidak ada')
   const avatar = typeof p.avatar === 'string' && p.avatar.startsWith('data:image/') ? p.avatar : undefined
-  return { version: 1, accounts, categories, txs, profile: { name: str(p, 'name'), updatedAt: num(p, 'updatedAt'), ...(avatar ? { avatar } : {}) } }
+  return { version: 1, accounts, categories, txs, plans, profile: { name: str(p, 'name'), updatedAt: num(p, 'updatedAt'), ...(avatar ? { avatar } : {}) } }
 }
 
 /**
@@ -62,11 +73,15 @@ export function applyImport(current: Data, backup: Data, mode: 'merge' | 'replac
     })
     return [...kept, ...[...incoming.values()].map((r) => ({ ...r, updatedAt: now }))]
   }
+  const txs = list(current.txs, backup.txs)
+  // Rencana yang sudah menjadi transaksi jangan muncul lagi sebagai rencana.
+  const done = new Set(alive(txs).map((t) => t.id))
   return {
     version: 1,
     accounts: list(current.accounts, backup.accounts),
     categories: list(current.categories, backup.categories),
-    txs: list(current.txs, backup.txs),
+    txs,
+    plans: list(current.plans, backup.plans.filter((p) => !done.has(p.id))),
     profile: mode === 'replace' ? { ...backup.profile, updatedAt: now } : mergeData(current, backup).profile,
   }
 }

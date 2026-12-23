@@ -8,6 +8,7 @@ Pencatat income dan outcome, lengkap dengan posisi dana di tiap rekening.
 - [Simpan di Google Drive](#simpan-di-google-drive) (paling mudah)
 - [Sambungkan ke GitHub](#sambungkan-ke-github)
 - [Kalau ada masalah](#kalau-ada-masalah)
+- [Rencana income dan outcome](#rencana-income-dan-outcome)
 - [Aturan hitungan](#aturan-hitungan)
 - [Menjalankan di laptop sendiri](#menjalankan-di-laptop-sendiri)
 - [Mengembangkan](#mengembangkan)
@@ -132,9 +133,25 @@ Di iPhone, pasang dulu aplikasinya ke Layar Utama, lalu hubungkan dari aplikasi 
 
 Sebelum mencoba hal yang berisiko, unduh dulu salinannya lewat **Setting > Data > Unduh cadangan**.
 
+## Rencana income dan outcome
+
+Untuk uang yang belum benar-benar masuk atau keluar, misalnya gaji tanggal 28 atau bayar kos bulan depan.
+
+1. Di form Income atau Outcome, isi nominalnya. Kategori, rekening, dan catatan boleh menyusul.
+2. Pilih tanggal rencananya. Tanggal yang belum tiba juga boleh.
+3. Klik **Jadikan rencana**.
+
+Rencana tampil di atas daftar transaksi dan **belum dihitung** ke saldo, total, grafik, maupun ekspor Excel. Kalau sudah terjadi, klik **Simpan** di sampingnya. Untuk beberapa sekaligus, klik **Simpan semua**.
+
+- Klik rencananya untuk mengubah atau menghapus.
+- Kalau disimpan sebelum tanggalnya tiba, transaksinya dicatat dengan tanggal hari ini.
+- Tombol **Lengkapi** berarti masih ada kategori atau rekening yang belum dipilih.
+- Rencana ikut tersinkron dan masuk ke file cadangan.
+
 ## Aturan hitungan
 
 - Saldo rekening = saldo awal + income - outcome - dana keluar + dana masuk.
+- Rencana tidak dihitung sampai disimpan.
 - Pindah dana antar rekening bukan income atau outcome. Biaya adminnya dicatat sebagai outcome "Biaya admin".
 - Mengubah "Saldo sekarang" di rekening hanya menggeser saldo awal, tidak membuat transaksi.
 - Rekening dan kategori yang dihapus tetap terbaca di transaksi lama.

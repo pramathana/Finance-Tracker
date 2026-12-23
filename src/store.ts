@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { makeDefaults } from './lib/defaults'
 import type { GitHubConfig } from './lib/github'
-import type { Account, Category, Data, Tx } from './lib/types'
+import type { Account, Category, Data, Plan, Tx } from './lib/types'
 
 export type Theme = 'light' | 'dark' | 'system'
 export interface Settings { theme: Theme; hideAmounts: boolean; sidebarOpen: boolean; lastAccountId?: string; syncHintHidden?: boolean }
@@ -45,7 +45,8 @@ function persisted<T>(key: string, fallback: () => T, valid: (v: T) => boolean =
 
 const defaultSettings = (): Settings => ({ theme: 'system', hideAmounts: false, sidebarOpen: true })
 export const dataStore = persisted<Data>(KEYS.data, makeDefaults,
-  (d) => !!d?.profile && [d.accounts, d.categories, d.txs].every(Array.isArray))
+  (d) => !!d?.profile && [d.accounts, d.categories, d.txs].every(Array.isArray),
+  (d) => (Array.isArray(d.plans) ? d : { ...d, plans: [] }))
 export const settingsStore = persisted<Settings>(KEYS.settings, defaultSettings, (s) => !!s && typeof s === 'object')
 /** Tersimpan di kunci lama 'ft:github'. Koneksi dari versi sebelum ada Google Drive belum punya `kind`. */
 export const connectionStore = persisted<Connection | null>(KEYS.github, () => null, () => true, (c) => c && !c.kind ? { ...(c as object), kind: 'github' } as Connection : c)
@@ -57,7 +58,7 @@ export const useSettings = () => useSyncExternalStore(settingsStore.subscribe, s
 export const useConnection = () => useSyncExternalStore(connectionStore.subscribe, connectionStore.get)
 export const setSettings = (p: Partial<Settings>) => settingsStore.set({ ...settingsStore.get(), ...p })
 
-type Lists = { accounts: Account; categories: Category; txs: Tx }
+type Lists = { accounts: Account; categories: Category; txs: Tx; plans: Plan }
 const list = <K extends keyof Lists>(k: K) => dataStore.get()[k] as unknown as Lists[K][]
 const stamp = (prev = 0) => Math.max(Date.now(), prev + 1)
 
@@ -80,6 +81,27 @@ export function remove(k: keyof Lists, ids: string[]): void {
       const t = stamp(r.updatedAt)
       return { ...r, deletedAt: t, updatedAt: t }
     }),
+  })
+}
+
+/** Rencana menjadi transaksi, dalam satu langkah supaya tidak pernah tersimpan setengah jalan. */
+export function realizePlans(made: Tx[]): void {
+  const d = dataStore.get(), ids = new Set(made.map((t) => t.id)), old = new Map(d.txs.map((t) => [t.id, t.updatedAt]))
+  const close = (p: Plan): Plan => { const t = stamp(p.updatedAt); return { ...p, deletedAt: t, updatedAt: t } }
+  dataStore.set({
+    ...d,
+    plans: d.plans.map((p) => (ids.has(p.id) && !p.deletedAt ? close(p) : p)),
+    txs: [...d.txs.filter((t) => !ids.has(t.id)), ...made.map((t) => ({ ...t, updatedAt: stamp(old.get(t.id)) }))],
+  })
+}
+
+/** Kebalikan realizePlans, untuk tombol Urungkan. */
+export function restorePlans(plans: Plan[]): void {
+  const d = dataStore.get(), back = new Map(plans.map((p) => [p.id, p]))
+  dataStore.set({
+    ...d,
+    plans: d.plans.map((p) => { const { deletedAt: _drop, ...b } = back.get(p.id) ?? p; return back.has(p.id) ? { ...b, updatedAt: stamp(p.updatedAt) } : p }),
+    txs: d.txs.map((t) => { if (!back.has(t.id) || t.deletedAt) return t; const at = stamp(t.updatedAt); return { ...t, deletedAt: at, updatedAt: at } }),
   })
 }
 

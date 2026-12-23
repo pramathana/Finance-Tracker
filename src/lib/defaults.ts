@@ -54,6 +54,7 @@ export function makeDefaults(): Data {
       ].map(category('income')),
     ],
     txs: [],
+    plans: [],
     profile: { name: '', updatedAt: 0 },
   }
 }

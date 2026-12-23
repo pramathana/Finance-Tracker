@@ -1,10 +1,11 @@
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Plus, Trash2 } from 'lucide-react'
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CalendarClock, Plus, Trash2 } from 'lucide-react'
 import { useId, useRef, useState, type ReactNode } from 'react'
 import { isValidISO, todayISO } from '../lib/dates'
 import { accountBalances, effectOn, ordered } from '../lib/ledger'
 import { formatRp, groupDigits, MAX_AMOUNT, parseAmount } from '../lib/money'
-import type { Account, Category, Kind, Tx, TxType } from '../lib/types'
-import { newId, remove, save, setSettings, useData, useSettings } from '../store'
+import { actualDate } from '../lib/plan'
+import type { Account, Category, Kind, Plan, Tx, TxType } from '../lib/types'
+import { newId, realizePlans, remove, restorePlans, save, setSettings, useData, useSettings } from '../store'
 import { CATEGORY_ICONS, CategoryIcon } from './icons'
 import { attempt, Dialog, Dot, Field, MoneyInput, Segmented, toast, useMoney, useToday } from './kit'
 
@@ -105,84 +106,112 @@ export function CategoryDialog({ kind, category, onClose, onSaved, footer }: {
   )
 }
 
-function DateField({ value, onChange, error }: { value: string; onChange: (v: string) => void; error?: string }) {
+function DateField({ value, onChange, error, future }: { value: string; onChange: (v: string) => void; error?: string; future?: boolean }) {
   return (
     <Field label="Tanggal" error={error}>
-      {(id) => <input id={id} type="date" className="input" value={value} max={todayISO()} onChange={(e) => onChange(e.target.value)} />}
+      {(id) => <input id={id} type="date" className="input" value={value} max={future ? undefined : todayISO()} onChange={(e) => onChange(e.target.value)} />}
     </Field>
   )
 }
 const dateError = (d: string) => (!isValidISO(d) ? 'Isi tanggalnya.' : d > todayISO() ? 'Tanggalnya belum terjadi.' : '')
 const amountError = 'Isi nominalnya, misalnya 25.000 atau 25rb.'
 
-/** Form income atau outcome, untuk mencatat baru maupun mengubah. */
-export function EntryForm({ kind, tx, accountId, onDone, footer }: { kind: Kind; tx?: Tx; accountId?: string; onDone?: () => void; footer?: ReactNode }) {
+/** Form income atau outcome: catatan baru, mengubah transaksi (`tx`), atau mengubah rencana (`plan`). */
+export function EntryForm({ kind, tx, plan, accountId, onDone, footer }: {
+  kind: Kind; tx?: Tx; plan?: Plan; accountId?: string; onDone?: () => void; footer?: ReactNode
+}) {
+  const from = tx ?? plan
   const data = useData(), { lastAccountId } = useSettings()
   const usable = ordered(data.accounts)
   const amountRef = useRef<HTMLInputElement>(null)
   const savedAt = useRef(0)
   const money = useMoney()
-  const [amount, setAmount] = useState(tx ? groupDigits(String(tx.amount)) : '')
-  const [category, setCategory] = useState(tx?.categoryId ?? '')
-  const [picked, setPicked] = useState(tx?.accountId ?? accountId ?? lastAccountId ?? '')
+  const [amount, setAmount] = useState(from ? groupDigits(String(from.amount)) : '')
+  const [category, setCategory] = useState(from?.categoryId ?? '')
+  const [picked, setPicked] = useState(from?.accountId ?? accountId ?? lastAccountId ?? '')
   const today = useToday()
   // Kosong berarti hari ini, supaya form yang dibiarkan terbuka semalaman tidak memakai tanggal kemarin.
-  const [pickedDate, setDate] = useState(tx?.date ?? '')
+  const [pickedDate, setDate] = useState(from?.date ?? '')
   const date = pickedDate || today
-  const [note, setNote] = useState(tx?.note ?? '')
-  const [tried, setTried] = useState(false)
+  const [note, setNote] = useState(from?.note ?? '')
+  // Rencana hanya butuh nominal dan tanggal, jadi pesan kesalahannya dibedakan.
+  const [tried, setTried] = useState<'save' | 'plan' | null>(null)
 
   const account = tx?.accountId === picked || usable.some((a) => a.id === picked) ? picked : ''
+  const categoryAlive = tx?.categoryId === category || ordered(data.categories).some((c) => c.id === category)
   const value = parseAmount(amount)
   const errors = {
     amount: value ? '' : amountError,
-    category: category ? '' : 'Pilih kategorinya.',
+    category: categoryAlive ? '' : 'Pilih kategorinya.',
     account: account ? '' : kind === 'income' ? 'Pilih rekening tempat dananya masuk.' : 'Pilih rekening yang dipakai membayar.',
-    date: dateError(date),
+    date: !isValidISO(date) ? 'Isi tanggalnya.' : date <= today || plan ? '' : tx ? 'Tanggalnya belum terjadi.' : 'Tanggalnya belum tiba. Tekan Jadikan rencana, atau ubah tanggalnya.',
   }
+  const shown = { amount: tried ? errors.amount : '', date: tried === 'save' || (tried && !isValidISO(date)) ? errors.date : '', category: tried === 'save' ? errors.category : '', account: tried === 'save' ? errors.account : '' }
   const after = (accountBalances(data).get(account) ?? 0) - (tx ? effectOn(tx, account) : 0) - (value ?? 0)
   const accountName = data.accounts.find((a) => a.id === account)?.name
 
-  const submit = () => {
-    if (Date.now() - savedAt.current < 600) return // klik ganda pada tombol simpan
-    setTried(true)
-    if (Object.values(errors).some(Boolean)) { if (errors.amount) amountRef.current?.focus(); return }
-    const rec: Tx = {
-      id: tx?.id ?? newId(), type: kind, amount: value!, date, accountId: account, categoryId: category,
-      note: note.trim(), createdAt: tx?.createdAt ?? Date.now(), updatedAt: 0,
-    }
-    if (!attempt(() => { save('txs', rec); setSettings({ lastAccountId: account }) })) return
-    toast(`${TYPE_LABEL[kind]} ${formatRp(value!)} tersimpan`, {
-      action: { label: 'Urungkan', run: () => attempt(() => (tx ? save('txs', tx) : remove('txs', [rec.id]))) },
-    })
+  const finish = () => {
     savedAt.current = Date.now()
     if (onDone) return onDone()
     // Siap untuk catatan berikutnya: rekening dan tanggal biasanya sama.
-    setAmount(''); setNote(''); setCategory(''); setTried(false)
+    setAmount(''); setNote(''); setCategory(''); setTried(null)
+    if (date > today) setDate('') // tanggal rencana jangan terbawa ke catatan berikutnya
     amountRef.current?.focus()
+  }
+
+  const submitPlan = () => {
+    if (Date.now() - savedAt.current < 600) return
+    setTried('plan')
+    if (errors.amount) return amountRef.current?.focus()
+    if (!isValidISO(date)) return
+    const rec: Plan = {
+      id: plan?.id ?? newId(), type: kind, amount: value!, date, note: note.trim(), createdAt: plan?.createdAt ?? Date.now(), updatedAt: 0,
+      ...(account ? { accountId: account } : {}), ...(category ? { categoryId: category } : {}),
+    }
+    if (!attempt(() => save('plans', rec))) return
+    toast(plan ? 'Rencana diperbarui' : `Rencana ${formatRp(value!)} ada di halaman ${TYPE_LABEL[kind]}`, {
+      action: { label: 'Urungkan', run: () => attempt(() => (plan ? save('plans', plan) : remove('plans', [rec.id]))) },
+    })
+    finish()
+  }
+
+  const submit = () => {
+    if (Date.now() - savedAt.current < 600) return // klik ganda pada tombol simpan
+    setTried('save')
+    if (Object.values(errors).some(Boolean)) { if (errors.amount) amountRef.current?.focus(); return }
+    const rec: Tx = {
+      id: from?.id ?? newId(), type: kind, amount: value!, date: plan ? actualDate(date, today) : date, accountId: account, categoryId: category,
+      note: note.trim(), createdAt: tx?.createdAt ?? Date.now(), updatedAt: 0,
+    }
+    if (!attempt(() => { if (plan) realizePlans([rec]); else save('txs', rec); setSettings({ lastAccountId: account }) })) return
+    toast(`${TYPE_LABEL[kind]} ${formatRp(value!)} tersimpan`, {
+      action: { label: 'Urungkan', run: () => attempt(() => (plan ? restorePlans([plan]) : tx ? save('txs', tx) : remove('txs', [rec.id]))) },
+    })
+    finish()
   }
 
   return (
     <form className="stack" noValidate onSubmit={(e) => { e.preventDefault(); submit() }}>
-      <Field label="Nominal" error={tried ? errors.amount : ''}
+      <Field label="Nominal" error={shown.amount}
         hint={kind === 'expense' && value && account && after < 0 ? `Saldo ${accountName} akan minus ${money.full(-after)}.` : undefined}>
-        {(id) => <MoneyInput ref={amountRef} id={id} big value={amount} onChange={setAmount} invalid={tried && !!errors.amount} autoFocus={!!onDone && !tx} />}
+        {(id) => <MoneyInput ref={amountRef} id={id} big value={amount} onChange={setAmount} invalid={!!shown.amount} autoFocus={!!onDone && !from} />}
       </Field>
       <div className="quick">
         {QUICK[kind].map((n) => (
           <button key={n} type="button" className="chip" onClick={() => setAmount(groupDigits(String(Math.min(MAX_AMOUNT, (parseAmount(amount) ?? 0) + n))))}>{quickLabel(n)}</button>
         ))}
       </div>
-      <CategoryPicker kind={kind} value={category} onChange={setCategory} error={tried ? errors.category : ''} />
-      <AccountPicker label={kind === 'income' ? 'Masuk ke rekening' : 'Dibayar dari'} value={account} onChange={setPicked} include={tx?.accountId} error={tried ? errors.account : ''} />
+      <CategoryPicker kind={kind} value={category} onChange={setCategory} error={shown.category} />
+      <AccountPicker label={kind === 'income' ? 'Masuk ke rekening' : 'Dibayar dari'} value={account} onChange={setPicked} include={tx?.accountId} error={shown.account} />
       <div className="two">
-        <DateField value={date} onChange={setDate} error={tried ? errors.date : ''} />
+        <DateField value={date} onChange={setDate} error={shown.date} future={!tx} />
         <Field label="Catatan (opsional)">
           {(id) => <input id={id} className="input" value={note} maxLength={140} onChange={(e) => setNote(e.target.value)} placeholder={kind === 'income' ? 'Gaji Desember' : 'Kopi sama teman'} />}
         </Field>
       </div>
       <div className="actions">
         {footer}
+        {!tx && <button type="button" className="btn soft" onClick={submitPlan}><CalendarClock size={16} aria-hidden />{plan ? 'Simpan rencana' : 'Jadikan rencana'}</button>}
         <button className="btn solid grow">{tx ? 'Simpan perubahan' : `Simpan ${TYPE_LABEL[kind].toLowerCase()}`}</button>
       </div>
     </form>
@@ -270,6 +299,19 @@ export function TxDialog({ type: initial, tx, accountId, onClose }: { type: TxTy
       {type === 'transfer'
         ? <TransferForm tx={tx} accountId={accountId} onDone={onClose} footer={del} />
         : <EntryForm key={type} kind={type} tx={tx} accountId={accountId} onDone={onClose} footer={del} />}
+    </Dialog>
+  )
+}
+
+/** Mengubah rencana, atau melengkapinya lalu menyimpannya sebagai transaksi. */
+export function PlanDialog({ plan, onClose }: { plan: Plan; onClose: () => void }) {
+  const del = () => {
+    if (attempt(() => remove('plans', [plan.id]))) toast('Rencana dihapus', { action: { label: 'Urungkan', run: () => attempt(() => save('plans', plan)) } })
+    onClose()
+  }
+  return (
+    <Dialog title={`Rencana ${TYPE_LABEL[plan.type].toLowerCase()}`} onClose={onClose}>
+      <EntryForm kind={plan.type} plan={plan} onDone={onClose} footer={<button type="button" className="btn ghost warn" onClick={del}><Trash2 size={16} aria-hidden />Hapus</button>} />
     </Dialog>
   )
 }

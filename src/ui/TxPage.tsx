@@ -6,6 +6,7 @@ import type { Kind } from '../lib/types'
 import { useData } from '../store'
 import { useDialog } from './dialogs'
 import { fit, Money, MonthNav, useMedia, useMoney } from './kit'
+import { PlanPanel } from './PlanPanel'
 import { EntryForm, TYPE_LABEL } from './TxForm'
 import { TxList } from './TxList'
 
@@ -65,6 +66,7 @@ export function TxPage({ kind, month, setMonth, initialCategory }: {
               {filtered && <button type="button" className="chip" onClick={clear}><X size={14} aria-hidden />Hapus filter</button>}
             </div>
           </div>
+          <PlanPanel kind={kind} />
           <section className="panel glass">
             <h2 className="sr-only">Daftar {label.toLowerCase()}</h2>
             {txs.length ? <TxList key={`${month}|${category}|${account}|${q}`} txs={txs} dayTotals /> : (

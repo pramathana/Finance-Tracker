@@ -37,6 +37,18 @@ export interface Tx extends Rec {
   createdAt: number
 }
 
+/** Rencana income atau outcome. Belum dihitung ke saldo, dan boleh belum lengkap. */
+export interface Plan extends Rec {
+  type: Kind
+  amount: number
+  /** YYYY-MM-DD, boleh di masa depan. */
+  date: string
+  accountId?: string
+  categoryId?: string
+  note: string
+  createdAt: number
+}
+
 export interface Profile {
   name: string
   avatar?: string
@@ -48,5 +60,7 @@ export interface Data {
   accounts: Account[]
   categories: Category[]
   txs: Tx[]
+  /** Terpisah dari txs supaya tidak pernah ikut terhitung, termasuk oleh versi lama aplikasi ini. */
+  plans: Plan[]
   profile: Profile
 }

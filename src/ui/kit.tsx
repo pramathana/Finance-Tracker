@@ -75,8 +75,8 @@ export function Dialog({ title, onClose, children, size = 'md' }: { title: strin
   )
 }
 
-export function ConfirmDialog({ title, children, confirm, typed, onConfirm, onClose }: {
-  title: string; children: ReactNode; confirm: string; typed?: string; onConfirm: () => void; onClose: () => void
+export function ConfirmDialog({ title, children, confirm, typed, tone = 'danger', onConfirm, onClose }: {
+  title: string; children: ReactNode; confirm: string; typed?: string; tone?: 'danger' | 'solid'; onConfirm: () => void; onClose: () => void
 }) {
   const [text, setText] = useState('')
   const ready = !typed || text.trim().toUpperCase() === typed
@@ -91,7 +91,7 @@ export function ConfirmDialog({ title, children, confirm, typed, onConfirm, onCl
         )}
         <div className="actions">
           <button type="button" className="btn ghost" onClick={onClose}>Batal</button>
-          <button className="btn danger" disabled={!ready}>{confirm}</button>
+          <button className={`btn ${tone}`} disabled={!ready}>{confirm}</button>
         </div>
       </form>
     </Dialog>

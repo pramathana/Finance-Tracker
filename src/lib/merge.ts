@@ -29,5 +29,6 @@ export const mergeData = (a: Data, b: Data): Data => ({
   accounts: mergeList(a.accounts, b.accounts),
   categories: mergeList(a.categories, b.categories),
   txs: mergeList(a.txs, b.txs),
+  plans: mergeList(a.plans, b.plans),
   profile: newer(a.profile, b.profile),
 })

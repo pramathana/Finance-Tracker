@@ -9,7 +9,7 @@ import { DialogContext, type OpenDialog } from './dialogs'
 import { Toasts, useMedia, useToday } from './kit'
 import { Avatar, SettingsPage } from './Settings'
 import { AccountChoice } from './SyncSection'
-import { TxDialog } from './TxForm'
+import { PlanDialog, TxDialog } from './TxForm'
 import { TxPage } from './TxPage'
 
 const NAV = [
@@ -89,6 +89,7 @@ export function App() {
         </main>
       </div>
       {dialog?.kind === 'tx' && <TxDialog key={dialog.tx?.id ?? 'baru'} type={dialog.type} tx={dialog.tx} accountId={dialog.accountId} onClose={close} />}
+      {dialog?.kind === 'plan' && <PlanDialog key={dialog.plan.id} plan={dialog.plan} onClose={close} />}
       {dialog?.kind === 'account' && <AccountDialog id={dialog.id} onClose={close} />}
       {dialog?.kind === 'account-form' && <AccountFormDialog id={dialog.id} onClose={close} />}
       <AccountChoice />

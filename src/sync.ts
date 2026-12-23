@@ -128,7 +128,7 @@ async function finishSignIn(cb: Callback & { silent: boolean }): Promise<void> {
   try {
     const account: Account = { email: await fetchEmail(cb.token), token: cb.token, expiresAt: Date.now() + cb.expiresIn * 1000 }
     const owner = ownerStore.get() ?? (c?.kind === 'google' ? c.email : null)
-    if (owner && owner !== account.email && alive(dataStore.get().txs).length) return setStatus({ state: 'choose', account, owner })
+    if (owner && owner !== account.email && alive(dataStore.get().txs).length + alive(dataStore.get().plans).length) return setStatus({ state: 'choose', account, owner })
     await connectAccount(account)
   } catch (e) { fail((e as Error).message) }
 }
