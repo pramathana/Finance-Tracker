@@ -44,15 +44,28 @@ export function summarize(d: Data, month: string | null) {
   return { income, expense, net: income - expense }
 }
 
-export function byCategory(d: Data, kind: Kind, month: string | null) {
+/** accountId diisi = hanya transaksi di rekening itu. */
+export function byCategory(d: Data, kind: Kind, month: string | null, accountId?: string) {
   const totals = new Map<string, number>()
   for (const t of alive(d.txs)) {
-    if (t.type === kind && t.categoryId && inPeriod(t, month)) totals.set(t.categoryId, (totals.get(t.categoryId) ?? 0) + t.amount)
+    if (t.type === kind && t.categoryId && inPeriod(t, month) && (!accountId || t.accountId === accountId)) totals.set(t.categoryId, (totals.get(t.categoryId) ?? 0) + t.amount)
   }
   const cats = new Map(d.categories.map((c) => [c.id, c]))
   return [...totals]
     .map(([id, total]) => ({ category: cats.get(id) ?? unknownCategory(id, kind), total }))
     .sort((a, b) => b.total - a.total)
+}
+
+/** Dari mana saldo satu rekening berasal: saldo awal + income - outcome + dana masuk - dana keluar. */
+export function accountSummary(d: Data, accountId: string) {
+  const s = { initial: d.accounts.find((a) => a.id === accountId)?.initial ?? 0, income: 0, expense: 0, transferIn: 0, transferOut: 0 }
+  for (const t of alive(d.txs)) {
+    if (t.type === 'transfer') {
+      if (t.accountId === accountId) s.transferOut += t.amount
+      if (t.toAccountId === accountId) s.transferIn += t.amount
+    } else if (t.accountId === accountId) s[t.type] += t.amount
+  }
+  return { ...s, balance: s.initial + s.income - s.expense + s.transferIn - s.transferOut }
 }
 
 export const unknownCategory = (id: string, kind: Kind): Category =>

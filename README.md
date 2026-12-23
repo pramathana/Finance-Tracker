@@ -152,6 +152,7 @@ Rencana tampil di atas daftar transaksi dan **belum dihitung** ke saldo, total, 
 
 - Saldo rekening = saldo awal + income - outcome - dana keluar + dana masuk.
 - Rencana tidak dihitung sampai disimpan.
+- Klik kartu rekening di Dashboard untuk melihat jumlah tiap kategori di rekening itu dan asal total uangnya.
 - Pindah dana antar rekening bukan income atau outcome. Biaya adminnya dicatat sebagai outcome "Biaya admin".
 - Mengubah "Saldo sekarang" di rekening hanya menggeser saldo awal, tidak membuat transaksi.
 - Rekening dan kategori yang dihapus tetap terbaca di transaksi lama.

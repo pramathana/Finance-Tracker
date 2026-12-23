@@ -159,6 +159,13 @@ main { max-width: 1280px; margin: 0 auto; display: grid; grid-template-columns: 
 .c-violet { background: var(--c-violet); } .c-green { background: var(--c-green); } .c-magenta { background: var(--c-magenta); } .c-red { background: var(--c-red); }
 :root:not([data-theme='dark']) :is(.c-blue, .c-violet, .c-green, .c-red) { color: #fff; }
 .dot { flex: none; display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
+.group-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 34px; margin-bottom: 4px; font-size: 16px; font-weight: 650; }
+.sums { padding: 14px 16px; border-radius: var(--r-item); background: var(--well); display: grid; gap: 6px; }
+.sums > div { display: flex; justify-content: space-between; gap: 12px; }
+.sums dt { color: var(--ink-2); }
+.sums dd { font-weight: 600; font-variant-numeric: tabular-nums; }
+.sums .total { margin-top: 4px; padding-top: 10px; border-top: 1px solid var(--line); }
+.sums .total :is(dt, dd) { color: var(--ink); font-weight: 700; }
 .account-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 16px; }
 .account-card { min-width: 0; container-type: inline-size; grid-template-columns: minmax(0, 1fr); width: 100%; height: 100%; display: grid; gap: 2px; padding: 14px 16px; border-radius: var(--r-item); background: var(--well); transition: background .18s; }
 .account-card:hover { background: var(--well-hover); }
@@ -203,7 +210,9 @@ main { max-width: 1280px; margin: 0 auto; display: grid; grid-template-columns: 
 
 .cat-bars { display: grid; gap: 4px; margin: 0 -10px; }
 .cat-bars button { width: 100%; display: grid; grid-template: 'icon name total total' auto 'icon track track pct' auto / 40px minmax(0, 1fr) auto 40px; column-gap: 12px; align-items: center; padding: 9px 10px; border-radius: var(--r-item); transition: background .18s; }
-.cat-bars button:hover { background: var(--well); }
+.cat-bars button:hover, .cat-bars button.on { background: var(--well); }
+.cat-bars.income .track i { background: var(--in); }
+.cat-bars + .btn { margin-top: 10px; }
 .cat-bars .tx-icon { grid-area: icon; }
 .cat-name { grid-area: name; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cat-total { grid-area: total; font-weight: 600; text-align: right; }

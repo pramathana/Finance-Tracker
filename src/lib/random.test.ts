@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { applyImport, parseBackup } from './backup'
 import { makeDefaults } from './defaults'
-import { accountBalances, alive, byCategory, effectOn, monthlySeries, summarize, totalBalance } from './ledger'
+import { accountBalances, accountSummary, alive, byCategory, effectOn, monthlySeries, summarize, totalBalance } from './ledger'
 import { mergeData, sameData } from './merge'
 import type { Data, Tx } from './types'
 
@@ -39,6 +39,15 @@ it('uang tidak muncul atau hilang: saldo = awal + income - outcome', () => times
 it('riwayat satu rekening menjelaskan saldonya', () => times(100, () => {
   const d = randomData(40), a = pick(d.accounts)
   expect(a.initial + sum(alive(d.txs).map((t) => effectOn(t, a.id)))).toBe(accountBalances(d).get(a.id))
+}))
+
+it('rincian per kategori di tiap rekening cocok dengan saldonya', () => times(100, () => {
+  const d = randomData(40), total = (kind: 'income' | 'expense', id?: string) => sum(byCategory(d, kind, null, id).map((c) => c.total))
+  for (const a of d.accounts) {
+    const s = accountSummary(d, a.id)
+    expect([s.balance, s.income, s.expense]).toEqual([accountBalances(d).get(a.id), total('income', a.id), total('expense', a.id)])
+  }
+  expect(sum(d.accounts.map((a) => total('expense', a.id)))).toBe(total('expense'))
 }))
 
 it('jumlah per bulan dan per kategori sama dengan total', () => times(100, () => {

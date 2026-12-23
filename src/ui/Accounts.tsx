@@ -1,10 +1,11 @@
-import { ArrowLeftRight, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ArrowLeftRight, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
 import { ACCOUNT_PRESETS } from '../lib/defaults'
-import { accountBalances, alive, newestFirst, ordered } from '../lib/ledger'
+import { accountBalances, accountSummary, alive, byCategory, newestFirst, ordered } from '../lib/ledger'
 import { formatRp, groupDigits, parseAmount } from '../lib/money'
 import type { ColorKey } from '../lib/types'
 import { newId, remove, save, useData } from '../store'
+import { CategoryBars } from './Charts'
 import { useDialog } from './dialogs'
 import { attempt, ConfirmDialog, Dialog, Dot, Field, fit, Money, MoneyInput, toast, useMoney } from './kit'
 import { TxList } from './TxList'
@@ -64,10 +65,17 @@ export function AccountsPanel() {
 
 export function AccountDialog({ id, onClose }: { id: string; onClose: () => void }) {
   const data = useData(), open = useDialog(), money = useMoney()
+  const [picked, setPicked] = useState('')
   const a = data.accounts.find((x) => x.id === id)
   if (!a) return null
-  const balance = accountBalances(data).get(id) ?? 0
+  const sum = accountSummary(data, id), balance = sum.balance
   const txs = alive(data.txs).filter((t) => t.accountId === id || t.toAccountId === id).sort(newestFirst)
+  const groups = ([['expense', 'Outcome'], ['income', 'Income']] as const).map(([kind, label]) => ({ kind, label, rows: byCategory(data, kind, null, id) }))
+  const pickedName = groups.flatMap((g) => g.rows).find((r) => r.category.id === picked)?.category.name
+  const parts: [string, number][] = [
+    ['Saldo awal', sum.initial], ['Income', sum.income], ['Outcome', -sum.expense],
+    ['Pindah dana masuk', sum.transferIn], ['Pindah dana keluar', -sum.transferOut],
+  ]
   return (
     <Dialog title={a.name} onClose={onClose}>
       <div className="stack">
@@ -77,7 +85,27 @@ export function AccountDialog({ id, onClose }: { id: string; onClose: () => void
           <button type="button" className="btn soft" onClick={() => open({ kind: 'tx', type: 'transfer', accountId: id })}><ArrowLeftRight size={16} aria-hidden />Pindah dana</button>
           <button type="button" className="btn soft" onClick={() => open({ kind: 'account-form', id })}><Pencil size={16} aria-hidden />Ubah</button>
         </div>
-        {txs.length ? <TxList txs={txs} forAccount={id} /> : <p className="empty">Belum ada transaksi di {a.name}.</p>}
+        {txs.length ? (
+          <>
+            {groups.map((g) => g.rows.length > 0 && (
+              <section key={g.kind}>
+                <h3 className="group-head"><span>{g.label} per kategori</span><Money value={sum[g.kind]} /></h3>
+                <CategoryBars kind={g.kind} rows={g.rows} limit={5} picked={picked} onPick={(c) => setPicked(c === picked ? '' : c)} />
+              </section>
+            ))}
+            <dl className="sums">
+              {parts.map(([label, value]) => value !== 0 && <div key={label}><dt>{label}</dt><dd><Money value={Math.abs(value)} sign={value < 0 ? '-' : '+'} /></dd></div>)}
+              <div className="total"><dt>Total uang di {a.name}</dt><dd><Money value={balance} /></dd></div>
+            </dl>
+            <section>
+              <h3 className="group-head">
+                <span>Riwayat{pickedName && ` ${pickedName}`}</span>
+                {picked && <button type="button" className="chip" onClick={() => setPicked('')}><X size={14} aria-hidden />Semua transaksi</button>}
+              </h3>
+              <TxList key={picked} txs={picked ? txs.filter((t) => t.categoryId === picked) : txs} forAccount={id} />
+            </section>
+          </>
+        ) : <p className="empty">Belum ada transaksi di {a.name}.</p>}
       </div>
     </Dialog>
   )
