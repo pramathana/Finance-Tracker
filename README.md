@@ -151,17 +151,20 @@ Rencana tampil di atas daftar transaksi dan **belum dihitung** ke saldo, total, 
 
 ## Bagi uang per kategori
 
-Untuk menyisihkan uang di satu rekening, misalnya di Flip ada jatah bensin dan jatah skincare.
+Setiap rekening bisa berisi beberapa kategori dana, misalnya di Flip ada Bensin dan Skincare. Income dan outcome tidak dibedakan di sini: yang terlihat adalah uang yang ada.
 
-1. Klik **Pindah dana**, lalu isi nominal, rekening asal, dan rekening tujuan.
-2. Di **Untuk kategori**, pilih kategorinya, misalnya Transportasi.
-3. Klik **Pindahkan dana**.
+1. Klik **Pindah dana**, isi nominal, lalu pilih rekening asal dan tujuan.
+2. Di **Ambil dari dana di …**, pilih kategori yang ada di rekening asal, misalnya Gaji.
+3. Di **Masuk ke dana di …**, pilih kategori yang ada di rekening tujuan, atau klik **Kategori baru**.
+4. Klik **Pindahkan dana**.
 
-Klik kartu rekening tujuannya di Dashboard. Di **Uang per kategori** terlihat sisa uang tiap kategori, berapa yang sudah terpakai, dan uang yang belum dibagi. Sisanya berkurang sendiri saat kamu mencatat outcome dengan kategori dan rekening yang sama.
+Rekening asal dan tujuan boleh sama. Itu cara membagi uang yang sudah ada di satu rekening, atau menggeser dari satu kategori ke kategori lain.
 
-- Pindah dana berkategori tetap tidak dihitung sebagai outcome.
-- Pindah dana lama bisa diberi kategori: klik transaksinya, pilih kategori, lalu simpan.
-- Outcome sebelum kategori itu pertama kali diisi tidak mengurangi sisanya.
+Klik kartu rekening di Dashboard untuk melihat **Dana per kategori** dan total uangnya. Klik salah satu kategori untuk melihat riwayatnya. Rincian income dan outcome ada di paling bawah.
+
+- Income menambah dana kategorinya, misalnya Gaji.
+- Outcome mengurangi dana kategori yang sama di rekening itu. Kalau tidak ada, yang dipakai dana tanpa kategori, lalu dana dari income. Dana yang sudah disisihkan tidak disentuh.
+- Pindah dana tidak dihitung sebagai income atau outcome.
 
 ## Aturan hitungan
 

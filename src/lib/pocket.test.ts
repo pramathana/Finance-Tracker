@@ -9,52 +9,67 @@ import type { Data, Tx } from './types'
 let n = 0
 const tx = (p: Partial<Tx>): Tx => ({ id: `t${++n}`, type: 'expense', amount: 1, date: '2026-12-10', accountId: 'acc-flip', categoryId: 'cat-transport', note: '', createdAt: n, updatedAt: 1, ...p })
 const move = (amount: number, categoryId?: string, p: Partial<Tx> = {}) => tx({ type: 'transfer', amount, accountId: 'acc-bca', toAccountId: 'acc-flip', categoryId, ...p })
+const pay = (amount: number, p: Partial<Tx> = {}) => tx({ type: 'income', amount, accountId: 'acc-bca', categoryId: 'cat-gaji', ...p })
 const make = (...txs: Tx[]): Data => ({ ...makeDefaults(), txs })
-const at = (d: Data, id = 'acc-flip') => { const r = pockets(d, id); return [r.list.map((p) => [p.category.id, p.put, p.used, p.left]), r.free] }
+const at = (d: Data, id = 'acc-flip') => { const r = pockets(d, id); return [r.list.map((p) => [p.category.id, p.left]), r.free] }
 
-describe('uang per kategori di rekening', () => {
-  it('terisi lewat pindah dana dan berkurang saat dipakai', () => {
-    const d = make(move(300, 'cat-transport'), move(200, 'cat-belanja'), move(50), tx({ amount: 80 }))
-    expect(at(d)).toEqual([[['cat-transport', 300, 80, 220], ['cat-belanja', 200, 0, 200]], 50])
-    expect(accountBalances(d).get('acc-flip')).toBe(470)
+describe('dana per kategori di rekening', () => {
+  it('gaji masuk, lalu dibagi ke kategori di rekening lain', () => {
+    const d = make(pay(1000), move(300, 'cat-transport', { fromCategoryId: 'cat-gaji' }), move(200, 'cat-belanja', { fromCategoryId: 'cat-gaji' }), tx({ amount: 80 }))
+    expect(at(d, 'acc-bca')).toEqual([[['cat-gaji', 500]], 0])
+    expect(at(d)).toEqual([[['cat-transport', 220], ['cat-belanja', 200]], 0])
   })
-  it('pindah dana berkategori tetap bukan income atau outcome', () => {
-    const d = make(move(300, 'cat-transport'))
+  it('geser antar kategori di rekening yang sama: total tetap', () => {
+    const d = make(move(300, 'cat-transport'), move(100, 'cat-belanja', { accountId: 'acc-flip', fromCategoryId: 'cat-transport' }))
+    expect(at(d)).toEqual([[['cat-transport', 200], ['cat-belanja', 100]], 0])
+    expect(accountBalances(d).get('acc-flip')).toBe(300)
+  })
+  it('uang yang belum berkategori bisa dibagi di rekening yang sama', () => {
+    const d = make(move(500), move(300, 'cat-transport', { accountId: 'acc-flip' }))
+    expect(at(d)).toEqual([[['cat-transport', 300]], 200])
+  })
+  it('outcome tanpa dana sendiri memakai yang tanpa kategori, lalu gaji, bukan yang disisihkan', () => {
+    const d = make(pay(1000, { accountId: 'acc-flip' }), move(300, 'cat-transport'), move(50), tx({ amount: 120, categoryId: 'cat-makan' }))
+    expect(at(d)).toEqual([[['cat-gaji', 930], ['cat-transport', 300]], 0])
+  })
+  it('urutan mencatat tidak membuat angka aneh: belanja dicatat sebelum gajinya', () => {
+    expect(at(make(tx({ amount: 100, date: '2026-12-01', categoryId: 'cat-makan' }), pay(1000, { accountId: 'acc-flip' })))).toEqual([[['cat-gaji', 900]], 0])
+  })
+  it('kelewatan: kategori jadi nol, kelebihannya dari uang lain', () => {
+    expect(at(make(move(100, 'cat-transport'), move(50), tx({ amount: 120 })))).toEqual([[['cat-transport', 0]], 30])
+  })
+  it('gaji yang sudah habis dipindah tidak ditampilkan', () => {
+    expect(at(make(pay(100), move(100, 'cat-transport', { fromCategoryId: 'cat-gaji' })), 'acc-bca')).toEqual([[], 0])
+  })
+  it('pindah dana tetap bukan income atau outcome', () => {
+    const d = make(move(300, 'cat-transport', { fromCategoryId: 'cat-gaji' }))
     expect([summarize(d, null), byCategory(d, 'expense', null)]).toEqual([{ income: 0, expense: 0, net: 0 }, []])
   })
-  it('pemakaian dari rekening lain atau kategori lain tidak mengurangi', () => {
-    const d = make(move(300, 'cat-transport'), tx({ amount: 40, accountId: 'acc-bca' }), tx({ amount: 30, categoryId: 'cat-makan' }))
-    expect(at(d)).toEqual([[['cat-transport', 300, 0, 300]], -30])
-  })
-  it('outcome sebelum pertama diisi tidak dihitung', () => {
-    const d = make(tx({ amount: 80, date: '2026-12-01' }), move(300, 'cat-transport', { date: '2026-12-05' }), tx({ amount: 10, date: '2026-12-06' }))
-    expect(at(d)[0]).toEqual([['cat-transport', 300, 10, 290]])
-  })
-  it('kelewatan memakan uang yang belum dibagi', () => {
-    const d = make(move(100, 'cat-transport'), move(50), tx({ amount: 120 }))
-    expect(at(d)).toEqual([[['cat-transport', 100, 120, -20]], 30])
-  })
-  it('dipindah lagi untuk kategori yang sama: pindah kantong', () => {
-    const d = make(move(300, 'cat-transport'), move(100, 'cat-transport', { accountId: 'acc-flip', toAccountId: 'acc-gopay' }))
-    expect([at(d)[0], at(d, 'acc-gopay')[0]]).toEqual([[['cat-transport', 300, 100, 200]], [['cat-transport', 100, 0, 100]]])
-  })
-  it('jumlah semua kategori dan sisanya selalu sama dengan saldo', () => {
+  it('jumlah semua kategori dan yang tanpa kategori selalu sama dengan saldo', () => {
     let s = 5
     const int = (k: number) => (s = (s * 16807) % 2147483647) % k
-    for (let k = 0; k < 200; k++) {
-      const cats = ['cat-transport', 'cat-belanja', undefined], accs = ['acc-flip', 'acc-bca', 'acc-gopay']
-      const d = make(...Array.from({ length: 30 }, () => { const f = int(3); return int(2) ? tx({ amount: 1 + int(99), accountId: accs[f], categoryId: cats[int(2)] }) : move(1 + int(99), cats[int(3)], { accountId: accs[f], toAccountId: accs[(f + 1) % 3] }) }))
-      for (const a of accs) { const r = pockets(d, a); expect(r.free + r.list.reduce((t, p) => t + Math.max(0, p.left), 0)).toBe(accountBalances(d).get(a)) }
+    for (let k = 0; k < 300; k++) {
+      const cats = ['cat-transport', 'cat-belanja', 'cat-gaji', undefined], accs = ['acc-flip', 'acc-bca', 'acc-gopay']
+      const d = make(...Array.from({ length: 30 }, () => {
+        const a = accs[int(3)], amount = 1 + int(99), kind = int(3)
+        return kind === 0 ? tx({ amount, accountId: a, categoryId: cats[int(2)] }) : kind === 1 ? pay(amount, { accountId: a })
+          : move(amount, cats[int(4)], { accountId: a, toAccountId: accs[int(3)], fromCategoryId: cats[int(4)] })
+      }))
+      d.accounts = d.accounts.map((a) => ({ ...a, initial: int(400) - 200 }))
+      for (const a of accs) {
+        const r = pockets(d, a)
+        expect(r.free + r.list.reduce((t, p) => t + p.left, 0)).toBe(accountBalances(d).get(a))
+        expect(r.list.every((p) => p.left >= 0)).toBe(true)
+      }
     }
   })
   it('ikut cadangan dan CSV, dan pindah dana lama tanpa kategori tetap terbaca', () => {
-    const d = make(move(300, 'cat-transport'), move(5))
+    const d = make(move(300, 'cat-transport', { fromCategoryId: 'cat-gaji' }), move(5))
     expect(sameData(parseBackup(JSON.stringify(d)), d)).toBe(true)
     expect(toCSV(d)).toContain('Pindah dana;Transportasi;BCA;Flip;300;')
   })
   it('perangkat versi lama yang membuang kategorinya tidak menghapusnya di sini', () => {
-    const d = make(move(300, 'cat-transport')), { categoryId: _drop, ...bare } = d.txs[0], old = { ...d, txs: [bare] }
-    expect(mergeData(d, old).txs[0].categoryId).toBe('cat-transport')
-    expect(mergeData(old, d).txs[0].categoryId).toBe('cat-transport')
+    const d = make(move(300, 'cat-transport', { fromCategoryId: 'cat-gaji' })), { categoryId: _a, fromCategoryId: _b, ...bare } = d.txs[0], old = { ...d, txs: [bare] }
+    for (const m of [mergeData(d, old), mergeData(old, d)]) expect([m.txs[0].categoryId, m.txs[0].fromCategoryId]).toEqual(['cat-transport', 'cat-gaji'])
   })
 })

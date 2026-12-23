@@ -32,8 +32,10 @@ export interface Tx extends Rec {
   date: string
   accountId: string
   toAccountId?: string
-  /** Untuk pindah dana: kategori tujuan uangnya disisihkan (opsional). */
+  /** Untuk pindah dana: kategori dana di rekening tujuan (opsional). */
   categoryId?: string
+  /** Hanya pindah dana: kategori dana di rekening asal yang diambil (opsional). */
+  fromCategoryId?: string
   note: string
   createdAt: number
 }

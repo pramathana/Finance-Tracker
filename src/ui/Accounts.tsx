@@ -4,11 +4,10 @@ import { ACCOUNT_PRESETS } from '../lib/defaults'
 import { accountBalances, accountSummary, alive, byCategory, newestFirst, ordered } from '../lib/ledger'
 import { formatRp, groupDigits, parseAmount } from '../lib/money'
 import { pockets } from '../lib/pocket'
-import type { ColorKey } from '../lib/types'
+import type { ColorKey, Tx } from '../lib/types'
 import { newId, remove, save, useData } from '../store'
 import { CategoryBars } from './Charts'
 import { useDialog } from './dialogs'
-import { CategoryIcon } from './icons'
 import { attempt, ConfirmDialog, Dialog, Dot, Field, fit, Money, MoneyInput, toast, useMoney } from './kit'
 import { TxList } from './TxList'
 
@@ -72,10 +71,13 @@ export function AccountDialog({ id, onClose }: { id: string; onClose: () => void
   if (!a) return null
   const sum = accountSummary(data, id), balance = sum.balance
   const txs = alive(data.txs).filter((t) => t.accountId === id || t.toAccountId === id).sort(newestFirst)
-  const groups = ([['expense', 'Outcome'], ['income', 'Income']] as const).map(([kind, label]) => ({ kind, label, rows: byCategory(data, kind, null, id) }))
   const kept = pockets(data, id)
+  const groups = ([['income', 'Income'], ['expense', 'Outcome']] as const).map(([kind, label]) => ({ kind, label, rows: byCategory(data, kind, null, id) }))
   const pickedName = data.categories.find((c) => c.id === picked)?.name
   const pick = (c: string) => setPicked(c === picked ? '' : c)
+  /** Transaksi yang menyentuh dana kategori terpilih di rekening ini. */
+  const touches = (t: Tx) => (t.type !== 'transfer' ? t.categoryId === picked
+    : (t.toAccountId === id && t.categoryId === picked) || (t.accountId === id && t.fromCategoryId === picked))
   const parts: [string, number][] = [
     ['Saldo awal', sum.initial], ['Income', sum.income], ['Outcome', -sum.expense],
     ['Pindah dana masuk', sum.transferIn], ['Pindah dana keluar', -sum.transferOut],
@@ -89,43 +91,36 @@ export function AccountDialog({ id, onClose }: { id: string; onClose: () => void
           <button type="button" className="btn soft" onClick={() => open({ kind: 'tx', type: 'transfer', accountId: id })}><ArrowLeftRight size={16} aria-hidden />Pindah dana</button>
           <button type="button" className="btn soft" onClick={() => open({ kind: 'account-form', id })}><Pencil size={16} aria-hidden />Ubah</button>
         </div>
+        <section>
+          <h3 className="group-head"><span>Dana per kategori</span></h3>
+          {kept.list.length > 0
+            ? <CategoryBars rows={kept.list.map((p) => ({ category: p.category, total: p.left }))} color={a.color} limit={8} picked={picked} onPick={pick} />
+            : <p className="hint">Belum ada kategori di {a.name}. Klik Pindah dana untuk membagi uangnya ke kategori.</p>}
+          <dl className="sums">
+            {kept.list.length > 0 && kept.free !== 0 && <div><dt>Tanpa kategori</dt><dd><Money value={kept.free} /></dd></div>}
+            <div className="total"><dt>Total uang di {a.name}</dt><dd><Money value={balance} /></dd></div>
+          </dl>
+        </section>
         {txs.length ? (
           <>
-            {kept.list.length > 0 && (
-              <section>
-                <h3 className="group-head"><span>Uang per kategori</span></h3>
-                <ul className="cat-bars pockets">
-                  {kept.list.map(({ category: c, put, used, left }) => (
-                    <li key={c.id}>
-                      <button type="button" className={c.id === picked ? 'on' : ''} aria-pressed={c.id === picked} onClick={() => pick(c.id)} title={`Lihat transaksi ${c.name}`}>
-                        <span className="tx-icon"><CategoryIcon icon={c.icon} /></span>
-                        <span className="cat-name">{c.name}</span>
-                        <span className="cat-total"><Money value={left} /></span>
-                        <span className="track"><i style={{ width: `${Math.max(0, Math.min(1, left / put)) * 100}%`, background: `var(--c-${a.color})` }} /></span>
-                        <small>{left < 0 ? 'Kelewatan. ' : ''}Terpakai <Money value={used} /> dari <Money value={put} /></small>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-                <p className="free"><span>Belum dibagi ke kategori</span><Money value={kept.free} /></p>
-              </section>
-            )}
-            {groups.map((g) => g.rows.length > 0 && (
-              <section key={g.kind}>
-                <h3 className="group-head"><span>{g.label} per kategori</span><Money value={sum[g.kind]} /></h3>
-                <CategoryBars kind={g.kind} rows={g.rows} limit={5} picked={picked} onPick={pick} />
-              </section>
-            ))}
-            <dl className="sums">
-              {parts.map(([label, value]) => value !== 0 && <div key={label}><dt>{label}</dt><dd><Money value={Math.abs(value)} sign={value < 0 ? '-' : '+'} /></dd></div>)}
-              <div className="total"><dt>Total uang di {a.name}</dt><dd><Money value={balance} /></dd></div>
-            </dl>
             <section>
               <h3 className="group-head">
                 <span>Riwayat{pickedName && ` ${pickedName}`}</span>
                 {picked && <button type="button" className="chip" onClick={() => setPicked('')}><X size={14} aria-hidden />Semua transaksi</button>}
               </h3>
-              <TxList key={picked} txs={picked ? txs.filter((t) => t.categoryId === picked) : txs} forAccount={id} />
+              <TxList key={picked} txs={picked ? txs.filter(touches) : txs} forAccount={id} first={5} />
+            </section>
+            <section className="stack flow-detail">
+              <h3 className="group-head"><span>Income dan outcome</span></h3>
+              {groups.map((g) => g.rows.length > 0 && (
+                <div key={g.kind}>
+                  <h4 className="group-head"><span>{g.label}</span><Money value={sum[g.kind]} /></h4>
+                  <CategoryBars kind={g.kind} rows={g.rows} limit={5} />
+                </div>
+              ))}
+              <dl className="sums">
+                {parts.map(([label, value]) => value !== 0 && <div key={label}><dt>{label}</dt><dd><Money value={Math.abs(value)} sign={value < 0 ? '-' : '+'} /></dd></div>)}
+              </dl>
             </section>
           </>
         ) : <p className="empty">Belum ada transaksi di {a.name}.</p>}

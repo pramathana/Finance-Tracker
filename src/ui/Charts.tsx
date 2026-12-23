@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { formatMonth, formatMonthShort } from '../lib/dates'
 import type { byCategory, monthlySeries } from '../lib/ledger'
-import type { Kind } from '../lib/types'
+import type { ColorKey, Kind } from '../lib/types'
 import { CategoryIcon } from './icons'
 import { Money, useMoney } from './kit'
 
@@ -45,23 +45,27 @@ export function FlowChart({ rows, month, onPick }: { rows: ReturnType<typeof mon
 }
 
 /** Kategori terbesar. Satu warna, karena yang dibandingkan panjangnya. */
-export function CategoryBars({ rows, onPick, limit = 7, kind = 'expense', picked }: {
-  rows: ReturnType<typeof byCategory>; onPick: (id: string) => void; limit?: number; kind?: Kind; picked?: string
+export function CategoryBars({ rows, onPick, limit = 7, kind = 'expense', picked, color }: {
+  rows: ReturnType<typeof byCategory>; onPick?: (id: string) => void; limit?: number; kind?: Kind; picked?: string; color?: ColorKey
 }) {
   const [all, setAll] = useState(false)
   const total = rows.reduce((s, r) => s + r.total, 0)
+  const share = (t: number) => (t && total ? `${Math.round((t / total) * 100) || '<1'}%` : '0%')
+  const Row = onPick ? 'button' : 'div'
   return (
     <>
       <ul className={`cat-bars ${kind}`}>
         {(all ? rows : rows.slice(0, limit)).map(({ category: c, total: t }) => (
           <li key={c.id}>
-            <button type="button" className={c.id === picked ? 'on' : ''} aria-pressed={picked === undefined ? undefined : c.id === picked} onClick={() => onPick(c.id)} title={`Lihat transaksi ${c.name}`}>
+            <Row className={`cat-row ${c.id === picked ? 'on' : ''}`} {...(onPick && {
+              type: 'button', onClick: () => onPick(c.id), title: `Lihat transaksi ${c.name}`, 'aria-pressed': picked === undefined ? undefined : c.id === picked,
+            })}>
               <span className="tx-icon"><CategoryIcon icon={c.icon} /></span>
               <span className="cat-name">{c.name}</span>
               <span className="cat-total"><Money value={t} /></span>
-              <span className="track"><i style={{ width: `${(t / rows[0].total) * 100}%` }} /></span>
-              <small>{Math.round((t / total) * 100) || '<1'}%</small>
-            </button>
+              <span className="track">{t > 0 && <i style={{ width: `${(t / rows[0].total) * 100}%`, background: color && `var(--c-${color})` }} />}</span>
+              <small>{share(t)}</small>
+            </Row>
           </li>
         ))}
       </ul>

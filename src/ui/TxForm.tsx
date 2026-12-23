@@ -4,6 +4,7 @@ import { isValidISO, todayISO } from '../lib/dates'
 import { accountBalances, effectOn, ordered } from '../lib/ledger'
 import { formatRp, groupDigits, MAX_AMOUNT, parseAmount } from '../lib/money'
 import { actualDate } from '../lib/plan'
+import { pockets } from '../lib/pocket'
 import type { Account, Category, Kind, Plan, Tx, TxType } from '../lib/types'
 import { newId, realizePlans, remove, restorePlans, save, setSettings, useData, useSettings } from '../store'
 import { CATEGORY_ICONS, CategoryIcon } from './icons'
@@ -19,14 +20,14 @@ export function removeTx(t: Tx): void {
   }
 }
 
-function AccountPicker({ label, value, onChange, include, exclude, error }: {
-  label: string; value: string; onChange: (id: string) => void; include?: string; exclude?: string; error?: string
+function AccountPicker({ label, value, onChange, include, error }: {
+  label: string; value: string; onChange: (id: string) => void; include?: string; error?: string
 }) {
   const data = useData(), money = useMoney(), name = useId()
   const balances = accountBalances(data)
   // Rekening yang sudah dihapus tetap muncul saat mengubah transaksi lamanya.
-  const list = ordered(data.accounts).filter((a) => a.id !== exclude)
-  const old = include && include !== exclude && !list.some((a) => a.id === include) ? data.accounts.find((a) => a.id === include) : undefined
+  const list = ordered(data.accounts)
+  const old = include && !list.some((a) => a.id === include) ? data.accounts.find((a) => a.id === include) : undefined
   const all: Account[] = old ? [...list, old] : list
   return (
     <fieldset className="picker">
@@ -45,21 +46,15 @@ function AccountPicker({ label, value, onChange, include, exclude, error }: {
   )
 }
 
-/** optional: judul lain dan pilihan "Tanpa kategori". */
-function CategoryPicker({ kind, value, onChange, error, optional }: { kind: Kind; value: string; onChange: (id: string) => void; error?: string; optional?: { label: string; hint: string } }) {
+function CategoryPicker({ kind, value, onChange, error }: { kind: Kind; value: string; onChange: (id: string) => void; error?: string }) {
   const data = useData(), name = useId()
   const [adding, setAdding] = useState(false)
   const list = ordered(data.categories.filter((c) => c.kind === kind))
   const old = value && !list.some((c) => c.id === value) ? data.categories.find((c) => c.id === value) : undefined
   return (
     <fieldset className="picker">
-      <legend>{optional?.label ?? 'Kategori'}</legend>
+      <legend>Kategori</legend>
       <div className="category-chips">
-        {optional && (
-          <label className={`category-chip ${value ? '' : 'on'}`}>
-            <input type="radio" name={name} checked={!value} onChange={() => onChange('')} />Tanpa kategori
-          </label>
-        )}
         {(old ? [...list, old] : list).map((c) => (
           <label key={c.id} className={`category-chip ${c.id === value ? 'on' : ''}`}>
             <input type="radio" name={name} checked={c.id === value} onChange={() => onChange(c.id)} />
@@ -69,14 +64,42 @@ function CategoryPicker({ kind, value, onChange, error, optional }: { kind: Kind
         <button type="button" className="category-chip add" onClick={() => setAdding(true)}><Plus size={16} aria-hidden />Kategori baru</button>
       </div>
       {error && <p className="error" role="alert">{error}</p>}
-      {optional && <p className="hint">{optional.hint}</p>}
       {adding && <CategoryDialog kind={kind} onClose={() => setAdding(false)} onSaved={onChange} />}
     </fieldset>
   )
 }
 
-export function CategoryDialog({ kind, category, onClose, onSaved, footer }: {
-  kind: Kind; category?: Category; onClose: () => void; onSaved?: (id: string) => void; footer?: ReactNode
+/** Dana per kategori di dalam satu rekening. `create`: boleh membuat kategori baru di rekening itu. */
+function PocketPicker({ label, accountId, value, onChange, create, error }: {
+  label: string; accountId: string; value: string; onChange: (id: string) => void; create?: boolean; error?: string
+}) {
+  const data = useData(), money = useMoney(), name = useId()
+  const [adding, setAdding] = useState(false)
+  const { list, free } = pockets(data, accountId)
+  // Kategori yang baru dibuat belum punya uang di sini, tapi harus langsung terlihat terpilih.
+  const extra = value && !list.some((p) => p.category.id === value) ? data.categories.find((c) => c.id === value) : undefined
+  const options = [...list.map((p) => ({ id: p.category.id, name: p.category.name, amount: p.left })), ...(extra ? [{ id: extra.id, name: extra.name, amount: 0 }] : []), { id: '', name: 'Tanpa kategori', amount: free }]
+  return (
+    <fieldset className="picker">
+      <legend>{label}</legend>
+      <div className="account-chips">
+        {options.map((o) => (
+          <label key={o.id} className={`account-chip ${o.id === value ? 'on' : ''}`}>
+            <input type="radio" name={name} checked={o.id === value} onChange={() => onChange(o.id)} />
+            <span><b>{o.name}</b><small>{money.full(o.amount)}</small></span>
+          </label>
+        ))}
+        {create && <button type="button" className="account-chip add" onClick={() => setAdding(true)}><Plus size={16} aria-hidden /><b>Kategori baru</b></button>}
+      </div>
+      {error && <p className="error" role="alert">{error}</p>}
+      {adding && <CategoryDialog kind="expense" reuse={ordered(data.categories.filter((c) => c.kind === 'expense' && !options.some((o) => o.id === c.id)))} onClose={() => setAdding(false)} onSaved={onChange} />}
+    </fieldset>
+  )
+}
+
+/** reuse: kategori yang sudah ada dan bisa langsung dipakai, supaya tidak tercipta dua kategori bernama sama. */
+export function CategoryDialog({ kind, category, onClose, onSaved, footer, reuse }: {
+  kind: Kind; category?: Category; onClose: () => void; onSaved?: (id: string) => void; footer?: ReactNode; reuse?: Category[]
 }) {
   const data = useData()
   const [name, setName] = useState(category?.name ?? '')
@@ -84,26 +107,35 @@ export function CategoryDialog({ kind, category, onClose, onSaved, footer }: {
   const [error, setError] = useState('')
   const submit = () => {
     const clean = name.trim()
-    const same = ordered(data.categories).some((c) => c.kind === kind && c.id !== category?.id && c.name.toLowerCase() === clean.toLowerCase())
+    const same = ordered(data.categories).find((c) => c.kind === kind && c.id !== category?.id && c.name.toLowerCase() === clean.toLowerCase())
     if (!clean) return setError('Beri nama kategorinya.')
+    if (same && reuse) { onSaved?.(same.id); return onClose() }
     if (same) return setError(`Kategori "${clean}" sudah ada.`)
     const id = category?.id ?? newId()
     const order = category?.order ?? Math.max(0, ...data.categories.map((c) => c.order)) + 1
     if (attempt(() => save('categories', { id, kind, name: clean, icon, order }))) { onSaved?.(id); onClose() }
   }
   return (
-    <Dialog title={category ? 'Ubah kategori' : `Kategori ${TYPE_LABEL[kind].toLowerCase()} baru`} onClose={onClose} size="sm">
+    <Dialog title={category ? 'Ubah kategori' : reuse ? 'Kategori baru' : `Kategori ${TYPE_LABEL[kind].toLowerCase()} baru`} onClose={onClose} size="sm">
       {/* Bukan <form>: dialog ini bisa terbuka di dalam form transaksi. */}
       <div className="stack">
         <Field label="Nama" error={error}>
           {(id) => <input id={id} className="input" value={name} maxLength={40} data-autofocus={!category || undefined} onChange={(e) => { setName(e.target.value); setError('') }}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); submit() } }} />}
         </Field>
-        <div className="icon-grid" role="group" aria-label="Ikon">
+        {!!reuse?.length && !name && (
+          <div className="field">
+            <span className="label">Atau pakai yang sudah ada</span>
+            <div className="category-chips">
+              {reuse.map((c) => <button key={c.id} type="button" className="category-chip" onClick={() => { onSaved?.(c.id); onClose() }}><CategoryIcon icon={c.icon} size={16} />{c.name}</button>)}
+            </div>
+          </div>
+        )}
+        {(!reuse || name) && <div className="icon-grid" role="group" aria-label="Ikon">
           {Object.keys(CATEGORY_ICONS).map((k) => (
             <button key={k} type="button" className={`icon-btn ${k === icon ? 'on' : ''}`} aria-label={`Ikon ${k}`} aria-pressed={k === icon} onClick={() => setIcon(k)}><CategoryIcon icon={k} /></button>
           ))}
-        </div>
+        </div>}
         <div className="actions">
           {footer ?? <button type="button" className="btn ghost" onClick={onClose}>Batal</button>}
           <button type="button" className="btn solid grow" onClick={submit}>Simpan kategori</button>
@@ -229,7 +261,10 @@ export function TransferForm({ tx, accountId, onDone, footer }: { tx?: Tx; accou
   const data = useData(), money = useMoney()
   const [amount, setAmount] = useState(tx ? groupDigits(String(tx.amount)) : '')
   const [fee, setFee] = useState('')
+  /** Pilihan awal: dana tanpa kategori kalau ada, selain itu kategori yang dananya paling banyak. */
+  const firstPocket = (id: string) => { const p = pockets(data, id); return p.free > 0 ? '' : p.list[0]?.category.id ?? '' }
   const [from, setFrom] = useState(tx?.accountId ?? accountId ?? '')
+  const [fromCategory, setFromCategory] = useState(tx ? tx.fromCategoryId ?? '' : from && firstPocket(from))
   const [to, setTo] = useState(tx?.toAccountId ?? '')
   const [category, setCategory] = useState(tx?.categoryId ?? '')
   const [date, setDate] = useState(tx?.date ?? todayISO())
@@ -241,8 +276,13 @@ export function TransferForm({ tx, accountId, onDone, footer }: { tx?: Tx; accou
     fee: /^0*$/.test(fee) || feeValue ? '' : 'Tulis biaya admin dengan angka, atau kosongkan.',
     from: from ? '' : 'Pilih rekening asal.',
     to: to ? '' : 'Pilih rekening tujuan.',
+    category: from && from === to && category === fromCategory ? 'Rekeningnya sama, jadi pilih kategori yang berbeda.' : '',
     date: dateError(date),
   }
+  const source = from ? pockets(data, from) : null
+  // Saat mengubah transaksi lama, dananya sudah terlanjur berpindah, jadi batasnya tidak bisa dibandingkan.
+  const available = tx || !source ? null : fromCategory ? source.list.find((p) => p.category.id === fromCategory)?.left ?? 0 : source.free
+  const catName = (id: string) => data.categories.find((c) => c.id === id)?.name ?? 'tanpa kategori'
   const nameOf = (id: string) => data.accounts.find((a) => a.id === id)?.name ?? ''
   const after = (accountBalances(data).get(from) ?? 0) - (tx ? effectOn(tx, from) : 0) - (value ?? 0) - (feeValue ?? 0)
 
@@ -251,7 +291,7 @@ export function TransferForm({ tx, accountId, onDone, footer }: { tx?: Tx; accou
     if (Object.values(errors).some(Boolean)) return
     const now = Date.now()
     const rec: Tx = {
-      id: tx?.id ?? newId(), type: 'transfer', amount: value!, date, accountId: from, toAccountId: to, ...(category ? { categoryId: category } : {}),
+      id: tx?.id ?? newId(), type: 'transfer', amount: value!, date, accountId: from, toAccountId: to, ...(category ? { categoryId: category } : {}), ...(fromCategory ? { fromCategoryId: fromCategory } : {}),
       note: note.trim(), createdAt: tx?.createdAt ?? now, updatedAt: 0,
     }
     const feeTx: Tx | null = feeValue ? {
@@ -259,7 +299,7 @@ export function TransferForm({ tx, accountId, onDone, footer }: { tx?: Tx; accou
       note: `Pindah dana ${nameOf(from)} ke ${nameOf(to)}`, createdAt: now - 1, updatedAt: 0,
     } : null
     if (!attempt(() => { save('txs', rec); if (feeTx) save('txs', feeTx) })) return
-    toast(`${formatRp(value!)} pindah dari ${nameOf(from)} ke ${nameOf(to)}`, {
+    toast(from === to ? `${formatRp(value!)} digeser ke ${catName(category)} di ${nameOf(to)}` : `${formatRp(value!)} pindah dari ${nameOf(from)} ke ${nameOf(to)}`, {
       action: { label: 'Urungkan', run: () => attempt(() => (tx ? save('txs', tx) : remove('txs', [rec.id, ...(feeTx ? [feeTx.id] : [])]))) },
     })
     onDone()
@@ -272,14 +312,14 @@ export function TransferForm({ tx, accountId, onDone, footer }: { tx?: Tx; accou
   )
   return (
     <form className="stack" noValidate onSubmit={(e) => { e.preventDefault(); submit() }}>
-      <Field label="Nominal" error={tried ? errors.amount : ''} hint={value && from && after < 0 ? `Saldo ${nameOf(from)} akan minus ${money.full(-after)}.` : undefined}>
+      <Field label="Nominal" error={tried ? errors.amount : ''} hint={value && from && from !== to && after < 0 ? `Saldo ${nameOf(from)} akan minus ${money.full(-after)}.`
+        : value && available !== null && value > available ? `Dana ${catName(fromCategory)} di ${nameOf(from)} hanya ${money.full(available)}. Sisanya diambil dari dana lain.` : undefined}>
         {(id) => <MoneyInput id={id} big value={amount} onChange={setAmount} invalid={tried && !!errors.amount} autoFocus={!tx} />}
       </Field>
-      <AccountPicker label="Dari" value={from} onChange={(id) => { setFrom(id); if (id === to) setTo('') }} include={tx?.accountId} error={tried ? errors.from : ''} />
-      <AccountPicker label="Ke" value={to} onChange={setTo} exclude={from} include={tx?.toAccountId} error={tried ? errors.to : ''} />
-      <CategoryPicker kind="expense" value={category} onChange={setCategory} optional={{
-        label: 'Untuk kategori (opsional)', hint: `Uangnya disisihkan untuk kategori ini di ${nameOf(to) || 'rekening tujuan'}. Belum dihitung sebagai outcome sampai dipakai.`,
-      }} />
+      <AccountPicker label="Dari" value={from} onChange={(id) => { setFrom(id); setFromCategory(firstPocket(id)) }} include={tx?.accountId} error={tried ? errors.from : ''} />
+      {source && (source.list.length > 0 || fromCategory) && <PocketPicker label={`Ambil dari dana di ${nameOf(from)}`} accountId={from} value={fromCategory} onChange={setFromCategory} />}
+      <AccountPicker label="Ke" value={to} onChange={(id) => { setTo(id); setCategory('') }} include={tx?.toAccountId} error={tried ? errors.to : ''} />
+      {to && <PocketPicker label={`Masuk ke dana di ${nameOf(to)}`} accountId={to} value={category} onChange={setCategory} create error={tried ? errors.category : ''} />}
       <div className="two">
         <DateField value={date} onChange={setDate} error={tried ? errors.date : ''} />
         {tx ? noteField : (

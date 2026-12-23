@@ -11,9 +11,9 @@ import { Dot, Money } from './kit'
 const PAGE = 50
 
 /** Daftar transaksi per hari. `forAccount` membuat tanda +/- mengikuti sudut pandang satu rekening. */
-export function TxList({ txs, forAccount, dayTotals }: { txs: Tx[]; forAccount?: string; dayTotals?: boolean }) {
+export function TxList({ txs, forAccount, dayTotals, first = PAGE }: { txs: Tx[]; forAccount?: string; dayTotals?: boolean; first?: number }) {
   const data = useData(), open = useDialog()
-  const [limit, setLimit] = useState(PAGE)
+  const [limit, setLimit] = useState(first)
   const accounts = useMemo(() => new Map(data.accounts.map((a) => [a.id, a])), [data.accounts])
   const cats = useMemo(() => new Map(data.categories.map((c) => [c.id, c])), [data.categories])
   const days = useMemo(() => {
@@ -35,7 +35,10 @@ export function TxList({ txs, forAccount, dayTotals }: { txs: Tx[]; forAccount?:
             {d.items.map((t) => {
               const from = accounts.get(t.accountId), to = accounts.get(t.toAccountId ?? '')
               const cat = t.type === 'transfer' ? null : cats.get(t.categoryId ?? '') ?? unknownCategory('', t.type)
-              const purpose = t.type === 'transfer' && t.categoryId ? cats.get(t.categoryId)?.name : undefined
+              const pocketName = (id?: string) => (id && cats.get(id)?.name) || ''
+              const pocket = (id?: string) => (pocketName(id) ? ` (${pocketName(id)})` : '')
+              const route = !to ? from?.name : from === to ? `${from?.name}, ${pocketName(t.fromCategoryId) || 'Tanpa kategori'} ke ${pocketName(t.categoryId) || 'Tanpa kategori'}`
+                : `${from?.name}${pocket(t.fromCategoryId)} ke ${to.name}${pocket(t.categoryId)}`
               const label = cat ? cat.name : 'Pindah dana'
               const effect = forAccount ? effectOn(t, forAccount) : t.type === 'income' ? 1 : t.type === 'expense' ? -1 : 0
               return (
@@ -46,8 +49,7 @@ export function TxList({ txs, forAccount, dayTotals }: { txs: Tx[]; forAccount?:
                       <b>{t.note || label}</b>
                       <small>
                         {t.note && <span>{label}</span>}
-                        {purpose && <span>Untuk {purpose}</span>}
-                        {from && <span><Dot color={from.color} />{from.name}{to && ` ke ${to.name}`}</span>}
+                        {from && <span><Dot color={from.color} />{route}</span>}
                       </small>
                     </span>
                     <span className="tx-amount"><Money value={t.amount} sign={effect > 0 ? '+' : effect < 0 ? '-' : undefined} /></span>
